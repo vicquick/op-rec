@@ -1,0 +1,138 @@
+package com.oprec.ui
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.oprec.capture.RootTinycapBackend
+import com.oprec.capture.TakesRepo
+import com.oprec.capture.WavUtil
+import com.oprec.capture.WaveDb
+import com.oprec.ui.record.Intensity
+import com.oprec.ui.record.MeterEngine
+import com.oprec.ui.record.introEase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.math.min
+
+/**
+ * Shared capture session — held at the app root so recording (and the live meter)
+ * survive screen navigation. RecordScreen and the StatusStrip are both views onto it.
+ */
+class CaptureController(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val settings: AppSettings,
+    private val waveDb: WaveDb,
+) {
+    val engine = MeterEngine()
+    private val backend = RootTinycapBackend(context)
+
+    var connected by mutableStateOf(false); private set
+    var cardIndex by mutableStateOf<Int?>(null); private set
+    var recording by mutableStateOf(false); private set
+    var elapsedSec by mutableFloatStateOf(0f); private set
+    var pendingName by mutableStateOf<String?>(null)
+    var tick by mutableIntStateOf(0); private set
+
+    private var currentTakeId: String? = null
+    private var recStartMs = 0L
+
+    init {
+        backend.onLevel = { l, r -> engine.feed(l, r) }
+        scope.launch {
+            while (true) {
+                val c = withContext(Dispatchers.IO) { runCatching { backend.detectCard() }.getOrNull() }
+                connected = c != null
+                cardIndex = c
+                engine.external = c != null
+                withContext(Dispatchers.IO) { reconcileMonitor() }
+                delay(1500)
+            }
+        }
+    }
+
+    /** Keep a monitor running when connected + idle (idempotent; auto-recovers after USB flaps). */
+    private fun reconcileMonitor() {
+        val card = cardIndex
+        if (recording) return
+        if (connected && card != null) {
+            if (backend.mode == RootTinycapBackend.Mode.IDLE) runCatching { backend.startMonitor(card, settings.rate, settings.bits) }
+        } else {
+            runCatching { backend.stop() }
+        }
+    }
+
+    fun rescan() {
+        scope.launch {
+            val c = withContext(Dispatchers.IO) { runCatching { backend.detectCard() }.getOrNull() }
+            connected = c != null; cardIndex = c; engine.external = c != null
+            withContext(Dispatchers.IO) { reconcileMonitor() }
+        }
+    }
+
+    fun startRecord() {
+        val card = cardIndex ?: return
+        val ms = System.currentTimeMillis()
+        currentTakeId = "take_$ms"
+        recStartMs = ms; elapsedSec = 0f; recording = true
+        scope.launch(Dispatchers.IO) {
+            runCatching { backend.startRecord(card, "${settings.path}/$currentTakeId/00_raw.wav", settings.rate, settings.bits) }
+        }
+    }
+
+    fun stopRecord() {
+        recording = false
+        scope.launch(Dispatchers.IO) { runCatching { backend.stop() }; reconcileMonitor() }
+        pendingName = currentTakeId
+    }
+
+    fun confirmKeep(name: String) {
+        val id = pendingName
+        pendingName = null
+        if (id != null) {
+            if (name.isNotBlank()) scope.launch(Dispatchers.IO) { runCatching { TakesRepo.rename(settings.path, id, name) } }
+            prewarm(id)
+        }
+    }
+
+    fun discard() {
+        val id = pendingName
+        pendingName = null
+        if (id != null) scope.launch(Dispatchers.IO) { runCatching { TakesRepo.delete(settings.path, id) } }
+    }
+
+    /** Pre-compute + cache the waveform so the take plays back instantly. */
+    private fun prewarm(id: String) {
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                val tmp = File(context.cacheDir, "warm.wav")
+                ProcessBuilder("su", "-c", "cp '${settings.path}/$id/00_raw.wav' '${tmp.absolutePath}' && chmod 0644 '${tmp.absolutePath}'").start().waitFor()
+                WavUtil.fixHeader(tmp)
+                waveDb.put(id, WavUtil.envelope(tmp))
+                tmp.delete()
+            }
+        }
+    }
+
+    /** Driven each frame by CaptureLoop (always composed at app root). */
+    fun step(dt: Float, t: Float, now: Long, introUntil: Long) {
+        if (now < introUntil) {
+            engine.intro(introEase((1f - (introUntil - now) / 4.8e8f).coerceIn(0f, 1f)))
+        } else {
+            engine.step(dt, t, Intensity.Calm, connected)
+            if (recording) elapsedSec = (System.currentTimeMillis() - recStartMs) / 1000f
+        }
+        tick++
+    }
+
+    fun close() {
+        runCatching { backend.stop() }
+    }
+}

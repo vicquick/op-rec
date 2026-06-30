@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.oprec.capture.TakeFile
 import com.oprec.capture.WavUtil
+import com.oprec.capture.WaveDb
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -21,7 +22,7 @@ import java.io.File
  * Plays a take by root-copying it into app cache (no storage permission), repairing
  * the WAV header (so unfinalised takes play fully), and computing a peak envelope.
  */
-class PlaybackController(private val context: Context, private val scope: CoroutineScope) {
+class PlaybackController(private val context: Context, private val scope: CoroutineScope, private val waveDb: WaveDb) {
     var current by mutableStateOf<TakeFile?>(null); private set
     var playing by mutableStateOf(false); private set
     var positionMs by mutableIntStateOf(0); private set
@@ -49,7 +50,7 @@ class PlaybackController(private val context: Context, private val scope: Corout
                     .start().waitFor()
             }
             WavUtil.fixHeader(cache)
-            val env = WavUtil.envelope(cache)
+            val env = waveDb.get(take.id) ?: WavUtil.envelope(cache).also { waveDb.put(take.id, it) }
             val player = runCatching {
                 MediaPlayer().apply {
                     setDataSource(cache.absolutePath)

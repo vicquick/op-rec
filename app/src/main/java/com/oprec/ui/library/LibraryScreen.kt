@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oprec.capture.TakeFile
 import com.oprec.capture.TakesRepo
+import com.oprec.capture.WaveDb
 import com.oprec.ui.AppSettings
 import com.oprec.ui.MicroLabel
 import com.oprec.ui.NameDialog
@@ -66,9 +67,10 @@ private val SORTS = listOf(
 )
 
 @Composable
-fun LibraryScreen(settings: AppSettings, pc: PlaybackController, modifier: Modifier = Modifier) {
+fun LibraryScreen(settings: AppSettings, pc: PlaybackController, waveDb: WaveDb, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     var takes by remember { mutableStateOf<List<TakeFile>>(emptyList()) }
+    var envs by remember { mutableStateOf<Map<String, FloatArray>>(emptyMap()) }
     var reload by remember { mutableIntStateOf(0) }
     var renaming by remember { mutableStateOf<TakeFile?>(null) }
     var sort by remember { mutableStateOf("newest first") }
@@ -76,6 +78,11 @@ fun LibraryScreen(settings: AppSettings, pc: PlaybackController, modifier: Modif
 
     LaunchedEffect(reload, settings.path) {
         takes = withContext(Dispatchers.IO) { runCatching { TakesRepo.list(settings.path) }.getOrDefault(emptyList()) }
+    }
+    LaunchedEffect(takes) {
+        envs = withContext(Dispatchers.IO) {
+            takes.mapNotNull { t -> waveDb.get(t.id)?.let { t.id to it } }.toMap()
+        }
     }
 
     val sorted = remember(takes, sort) {
@@ -100,10 +107,7 @@ fun LibraryScreen(settings: AppSettings, pc: PlaybackController, modifier: Modif
                     Spacer(Modifier.height(8.dp))
                     MicroLabel("${takes.size} takes · ${"%.1f".format(totalMb)} MB", tracking = 0.13f)
                 }
-                MicroLabel(
-                    "$sort ▾", color = Tok.inkLow, tracking = 0.1f,
-                    modifier = Modifier.clickable { sortDialog = true }.padding(6.dp),
-                )
+                MicroLabel("$sort ▾", color = Tok.inkLow, tracking = 0.1f, modifier = Modifier.clickable { sortDialog = true }.padding(6.dp))
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Tok.line))
@@ -115,43 +119,37 @@ fun LibraryScreen(settings: AppSettings, pc: PlaybackController, modifier: Modif
         } else {
             LazyColumn(Modifier.fillMaxSize().padding(horizontal = 22.dp)) {
                 items(sorted, key = { it.id }) { t ->
+                    val isCurrent = pc.current?.id == t.id
                     TakeRow(
                         t = t,
-                        playing = pc.current?.id == t.id && pc.playing,
-                        onPlay = { pc.toggle(t, settings.path) },
+                        isCurrent = isCurrent,
+                        playing = isCurrent && pc.playing,
+                        env = envs[t.id],
+                        onTap = { if (isCurrent) pc.close() else pc.toggle(t, settings.path) },
                         onRename = { renaming = t },
                         onDelete = {
                             scope.launch {
-                                withContext(Dispatchers.IO) { runCatching { TakesRepo.delete(settings.path, t.id) } }
+                                withContext(Dispatchers.IO) { runCatching { TakesRepo.delete(settings.path, t.id); waveDb.delete(t.id) } }
+                                if (isCurrent) pc.close()
                                 reload++
                             }
                         },
                     )
                 }
                 item {
-                    MicroLabel(
-                        "${settings.path} · non-destructive",
-                        color = Tok.inkLow, tracking = 0.12f, align = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
-                    )
+                    MicroLabel("${settings.path} · non-destructive", color = Tok.inkLow, tracking = 0.12f, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp))
                 }
             }
         }
     }
 
-    if (sortDialog) {
-        PickDialog("sort by", SORTS, { it }, sort, { sort = it; sortDialog = false }, { sortDialog = false })
-    }
+    if (sortDialog) PickDialog("sort by", SORTS, { it }, sort, { sort = it; sortDialog = false }, { sortDialog = false })
     renaming?.let { t ->
         NameDialog(
-            title = "rename take",
-            initial = t.name,
+            title = "rename take", initial = t.name,
             onConfirm = { newName ->
                 renaming = null
-                scope.launch {
-                    withContext(Dispatchers.IO) { runCatching { TakesRepo.rename(settings.path, t.id, newName) } }
-                    reload++
-                }
+                scope.launch { withContext(Dispatchers.IO) { runCatching { TakesRepo.rename(settings.path, t.id, newName) } }; reload++ }
             },
             onDismiss = { renaming = null },
         )
@@ -161,8 +159,10 @@ fun LibraryScreen(settings: AppSettings, pc: PlaybackController, modifier: Modif
 @Composable
 private fun TakeRow(
     t: TakeFile,
+    isCurrent: Boolean,
     playing: Boolean,
-    onPlay: () -> Unit,
+    env: FloatArray?,
+    onTap: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -172,12 +172,13 @@ private fun TakeRow(
     Row(Modifier.fillMaxWidth().padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(30.dp).clip(CircleShape)
-                .background(if (playing) Tok.accent else Tok.bg2)
-                .border(1.dp, if (playing) Tok.accent else Tok.line, CircleShape)
-                .clickable(onClick = onPlay),
+                .background(if (isCurrent) Tok.accent else Tok.bg2)
+                .border(1.dp, if (isCurrent) Tok.accent else Tok.line, CircleShape)
+                .clickable(onClick = onTap),
             contentAlignment = Alignment.Center,
         ) {
-            if (playing) {
+            if (isCurrent) {
+                // stop = tap to dismiss the player
                 Box(Modifier.size(9.dp).clip(RoundedCornerShape(2.dp)).background(Tok.bg0))
             } else {
                 Canvas(Modifier.size(10.dp)) {
@@ -194,16 +195,14 @@ private fun TakeRow(
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                t.name.ifBlank { "untitled" },
-                color = if (t.name.isBlank()) Tok.inkMid else Tok.inkHi,
-                fontFamily = Grotesk, fontWeight = FontWeight.W500, fontSize = 15.sp,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                t.name.ifBlank { "untitled" }, color = if (isCurrent) Tok.accent else if (t.name.isBlank()) Tok.inkMid else Tok.inkHi,
+                fontFamily = Grotesk, fontWeight = FontWeight.W500, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(3.dp))
             MicroLabel("$date · ${fmtDur(t.durSec)} · ${"%.1f".format(t.sizeBytes / 1_048_576.0)} MB", color = Tok.inkLow, size = 10.sp, tracking = 0.1f)
         }
         Spacer(Modifier.width(8.dp))
-        WaveSprite(t.ms, Modifier.width(64.dp).height(26.dp))
+        WaveThumb(env, t.ms, Modifier.width(64.dp).height(26.dp))
         Spacer(Modifier.width(6.dp))
         Box {
             Text("⋯", color = Tok.inkLow, fontSize = 18.sp, modifier = Modifier.clickable { menu = true }.padding(horizontal = 6.dp, vertical = 4.dp))
@@ -217,21 +216,32 @@ private fun TakeRow(
 
 private fun fmtDur(sec: Int): String = "%d:%02d".format(sec / 60, sec % 60)
 
+/** Real cached envelope if present, else a deterministic seeded sprite. */
 @Composable
-private fun WaveSprite(seedL: Long, modifier: Modifier) {
-    val seed = (seedL % 100000L).toInt()
+private fun WaveThumb(env: FloatArray?, seedL: Long, modifier: Modifier) {
     Canvas(modifier) {
-        val n = 36
-        var s = seed * 131 + 7
-        fun rnd(): Float { s = (s * 1103515245 + 12345) and 0x7fffffff; return (s % 1000) / 1000f }
         val gap = 2f
-        val w = (size.width - gap * (n - 1)) / n
-        for (i in 0 until n) {
-            val env = sin((i.toFloat() / n) * PI).toFloat()
-            val burst = 0.5f + 0.5f * sin(i * 0.6f + seed * 1.3f)
-            val h = max(0.05f, (0.18f + 0.82f * rnd() * burst) * (0.35f + 0.65f * env)) * size.height
-            val x = i * (w + gap)
-            drawRect(Tok.inkLow, topLeft = Offset(x, (size.height - h) / 2f), size = Size(w, h))
+        if (env != null && env.isNotEmpty()) {
+            val n = env.size
+            val w = (size.width - gap * (n - 1)) / n
+            for (i in 0 until n) {
+                val h = max(0.04f, env[i]) * size.height
+                val x = i * (w + gap)
+                drawRect(Tok.inkLow, topLeft = Offset(x, (size.height - h) / 2f), size = Size(w, h))
+            }
+        } else {
+            val seed = (seedL % 100000L).toInt()
+            val n = 36
+            var s = seed * 131 + 7
+            fun rnd(): Float { s = (s * 1103515245 + 12345) and 0x7fffffff; return (s % 1000) / 1000f }
+            val w = (size.width - gap * (n - 1)) / n
+            for (i in 0 until n) {
+                val env2 = sin((i.toFloat() / n) * PI).toFloat()
+                val burst = 0.5f + 0.5f * sin(i * 0.6f + seed * 1.3f)
+                val h = max(0.05f, (0.18f + 0.82f * rnd() * burst) * (0.35f + 0.65f * env2)) * size.height
+                val x = i * (w + gap)
+                drawRect(Tok.inkLow, topLeft = Offset(x, (size.height - h) / 2f), size = Size(w, h))
+            }
         }
     }
 }

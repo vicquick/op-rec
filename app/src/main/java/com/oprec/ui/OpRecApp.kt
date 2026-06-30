@@ -15,11 +15,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import com.oprec.capture.WaveDb
+import kotlin.math.min
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,19 +43,49 @@ fun OpRecApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings = remember { AppSettings(context) }
-    val pc = remember { PlaybackController(context, scope) }
-    DisposableEffect(Unit) { onDispose { pc.close() } }
+    val waveDb = remember { WaveDb(context) }
+    val pc = remember { PlaybackController(context, scope, waveDb) }
+    val cap = remember { CaptureController(context, scope, settings, waveDb) }
+    DisposableEffect(Unit) { onDispose { pc.close(); cap.close() } }
+    CaptureLoop(cap)
     var screen by remember { mutableStateOf(Screen.Record) }
     Column(Modifier.fillMaxSize().background(Tok.bg0)) {
         Box(Modifier.fillMaxWidth().weight(1f)) {
             when (screen) {
-                Screen.Record -> RecordScreen(settings)
-                Screen.Library -> LibraryScreen(settings, pc)
+                Screen.Record -> RecordScreen(cap, settings)
+                Screen.Library -> LibraryScreen(settings, pc, waveDb)
                 Screen.Settings -> SettingsScreen(settings)
             }
         }
-        NowPlayingBar(pc)
+        StatusStrip(cap, pc)
         BottomNav(screen) { screen = it }
+    }
+
+    cap.pendingName?.let {
+        NameDialog(
+            title = "name take",
+            initial = "",
+            confirmLabel = "keep",
+            dismissLabel = "discard",
+            allowBlank = true,
+            onConfirm = { name -> cap.confirmKeep(name) },
+            onDismiss = { cap.discard() },
+        )
+    }
+}
+
+@Composable
+private fun CaptureLoop(cap: CaptureController) {
+    LaunchedEffect(Unit) {
+        var last = withFrameNanos { it }
+        val introUntil = last + 480_000_000L
+        while (true) {
+            withFrameNanos { now ->
+                val dt = min(0.05f, (now - last) / 1e9f)
+                last = now
+                cap.step(dt, now / 1e9f, now, introUntil)
+            }
+        }
     }
 }
 
