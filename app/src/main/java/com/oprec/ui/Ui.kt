@@ -1,0 +1,54 @@
+package com.oprec.ui
+
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import com.oprec.ui.theme.Grotesk
+import com.oprec.ui.theme.Tok
+import kotlin.math.abs
+import kotlin.math.floor
+
+/** The TE signature micro-label: uppercase, tracked, small. */
+@Composable
+fun MicroLabel(
+    text: String,
+    color: Color = Tok.inkMid,
+    size: TextUnit = 11.sp,
+    tracking: Float = 0.14f,
+    weight: FontWeight = FontWeight.W600,
+    align: TextAlign? = null,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = text.uppercase(),
+        color = color,
+        fontFamily = Grotesk,
+        fontWeight = weight,
+        fontSize = size,
+        letterSpacing = tracking.em,
+        textAlign = align,
+        modifier = modifier,
+    )
+}
+
+fun fmtTime(sec: Float): String {
+    val m = floor(sec / 60f).toInt()
+    val s = floor(sec % 60f).toInt()
+    return "%02d:%02d".format(m, s)
+}
+
+/** DSEG uses ASCII '-' for minus. */
+fun fmtDb(v: Float, connected: Boolean): String {
+    if (!connected) return "--.-"
+    if (v <= -48f) return "-48.0"
+    return if (v >= 0f) "-0.0" else "%.1f".format(v)
+}
+
+/** Grotesk figure-minus (U+2212) for body text. */
+fun uNum(v: Float): String = (if (v < 0) "−" else "") + "%.1f".format(abs(v))

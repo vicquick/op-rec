@@ -1,0 +1,90 @@
+package com.oprec.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.oprec.ui.library.LibraryScreen
+import com.oprec.ui.record.RecordScreen
+import com.oprec.ui.settings.SettingsScreen
+import com.oprec.ui.theme.Tok
+
+private enum class Screen { Record, Library, Settings }
+
+@Composable
+fun OpRecApp() {
+    var screen by remember { mutableStateOf(Screen.Record) }
+    Column(Modifier.fillMaxSize().background(Tok.bg0)) {
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            when (screen) {
+                Screen.Record -> RecordScreen()
+                Screen.Library -> LibraryScreen()
+                Screen.Settings -> SettingsScreen()
+            }
+        }
+        BottomNav(screen) { screen = it }
+    }
+}
+
+@Composable
+private fun BottomNav(current: Screen, onSelect: (Screen) -> Unit) {
+    Column {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Tok.line))
+        Row(Modifier.fillMaxWidth().height(58.dp).background(Tok.bg0)) {
+            NavItem(Modifier.weight(1f), "rec", current == Screen.Record, onClick = { onSelect(Screen.Record) }) { tint ->
+                Box(Modifier.size(11.dp).clip(CircleShape).background(tint))
+            }
+            NavItem(Modifier.weight(1f), "takes", current == Screen.Library, onClick = { onSelect(Screen.Library) }) { tint ->
+                Column(verticalArrangement = Arrangement.spacedBy(2.5.dp)) {
+                    repeat(3) { Box(Modifier.size(width = 13.dp, height = 1.5.dp).clip(RoundedCornerShape(1.dp)).background(tint)) }
+                }
+            }
+            NavItem(Modifier.weight(1f), "set", current == Screen.Settings, onClick = { onSelect(Screen.Settings) }) { tint ->
+                Column(verticalArrangement = Arrangement.spacedBy(3.5.dp)) {
+                    Box(Modifier.size(width = 14.dp, height = 1.5.dp).clip(RoundedCornerShape(1.dp)).background(tint))
+                    Box(Modifier.size(width = 14.dp, height = 1.5.dp).clip(RoundedCornerShape(1.dp)).background(tint))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavItem(
+    modifier: Modifier,
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    icon: @Composable (Color) -> Unit,
+) {
+    val tint = if (active) Tok.accent else Tok.inkLow
+    Column(
+        modifier.fillMaxSize().clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        icon(tint)
+        Spacer(Modifier.height(6.dp))
+        MicroLabel(label, color = tint, size = 9.sp, tracking = 0.16f)
+    }
+}
