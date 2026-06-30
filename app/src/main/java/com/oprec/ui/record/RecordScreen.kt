@@ -64,7 +64,7 @@ fun RecordScreen(modifier: Modifier = Modifier) {
                 val p = 1f - (introUntil - now) / 4.8e8f
                 engine.intro(introEase(p.coerceIn(0f, 1f)))
             } else {
-                engine.step(dt, t, Intensity.Typical, connected)
+                engine.step(dt, t, Intensity.Calm, connected)
                 if (recording) recT += dt
             }
             tick++
@@ -117,7 +117,7 @@ fun RecordScreen(modifier: Modifier = Modifier) {
         }
 
         // ---- transport ----
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.height(46.dp), contentAlignment = Alignment.BottomCenter) {
                 if (recording) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
