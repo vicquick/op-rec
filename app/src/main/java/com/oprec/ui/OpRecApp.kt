@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,16 +37,20 @@ private enum class Screen { Record, Library, Settings }
 @Composable
 fun OpRecApp() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val settings = remember { AppSettings(context) }
+    val pc = remember { PlaybackController(context, scope) }
+    DisposableEffect(Unit) { onDispose { pc.close() } }
     var screen by remember { mutableStateOf(Screen.Record) }
     Column(Modifier.fillMaxSize().background(Tok.bg0)) {
         Box(Modifier.fillMaxWidth().weight(1f)) {
             when (screen) {
                 Screen.Record -> RecordScreen(settings)
-                Screen.Library -> LibraryScreen()
+                Screen.Library -> LibraryScreen(settings, pc)
                 Screen.Settings -> SettingsScreen(settings)
             }
         }
+        NowPlayingBar(pc)
         BottomNav(screen) { screen = it }
     }
 }

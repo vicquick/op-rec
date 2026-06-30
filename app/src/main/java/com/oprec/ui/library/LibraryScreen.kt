@@ -1,6 +1,5 @@
 package com.oprec.ui.library
 
-import android.media.MediaPlayer
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,14 +19,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -42,21 +37,23 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oprec.capture.TakeFile
 import com.oprec.capture.TakesRepo
+import com.oprec.ui.AppSettings
 import com.oprec.ui.MicroLabel
+import com.oprec.ui.NameDialog
+import com.oprec.ui.PickDialog
+import com.oprec.ui.PlaybackController
 import com.oprec.ui.theme.Dseg7
 import com.oprec.ui.theme.Grotesk
 import com.oprec.ui.theme.Tok
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -64,50 +61,32 @@ import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.sin
 
+private val SORTS = listOf(
+    "newest first", "oldest first", "name A–Z", "name Z–A", "longest first", "shortest first",
+)
+
 @Composable
-fun LibraryScreen(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
+fun LibraryScreen(settings: AppSettings, pc: PlaybackController, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     var takes by remember { mutableStateOf<List<TakeFile>>(emptyList()) }
     var reload by remember { mutableIntStateOf(0) }
     var renaming by remember { mutableStateOf<TakeFile?>(null) }
-    var playingId by remember { mutableStateOf<String?>(null) }
-    val player = remember { mutableStateOf<MediaPlayer?>(null) }
+    var sort by remember { mutableStateOf("newest first") }
+    var sortDialog by remember { mutableStateOf(false) }
 
-    LaunchedEffect(reload) {
-        takes = withContext(Dispatchers.IO) { runCatching { TakesRepo.list() }.getOrDefault(emptyList()) }
-    }
-    DisposableEffect(Unit) {
-        onDispose { runCatching { player.value?.release() }; player.value = null }
+    LaunchedEffect(reload, settings.path) {
+        takes = withContext(Dispatchers.IO) { runCatching { TakesRepo.list(settings.path) }.getOrDefault(emptyList()) }
     }
 
-    fun stopPlay() {
-        runCatching { player.value?.release() }
-        player.value = null
-        playingId = null
-    }
-
-    fun togglePlay(t: TakeFile) {
-        if (playingId == t.id) { stopPlay(); return }
-        stopPlay()
-        playingId = t.id
-        scope.launch(Dispatchers.IO) {
-            val cache = File(context.cacheDir, "preview.wav").absolutePath
-            // root-copy the take into our own cache so MediaPlayer can read it
-            runCatching {
-                ProcessBuilder("su", "-c", "cp '/sdcard/OP-Rec/${t.id}/00_raw.wav' '$cache' && chmod 0644 '$cache'")
-                    .start().waitFor()
-            }
-            val ok = runCatching {
-                val mp = MediaPlayer()
-                mp.setDataSource(cache)
-                mp.prepare()
-                mp.setOnCompletionListener { stopPlay() }
-                mp.start()
-                player.value = mp
-                true
-            }.getOrDefault(false)
-            if (!ok) withContext(Dispatchers.Main) { stopPlay() }
+    val sorted = remember(takes, sort) {
+        val base = when (sort) {
+            "name A–Z", "name Z–A" -> takes.sortedBy { it.name.lowercase().ifBlank { "~" } }
+            "longest first", "shortest first" -> takes.sortedBy { it.durSec }
+            else -> takes.sortedBy { it.ms }
+        }
+        when (sort) {
+            "newest first", "name Z–A", "longest first" -> base.reversed()
+            else -> base
         }
     }
 
@@ -121,27 +100,29 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
                     Spacer(Modifier.height(8.dp))
                     MicroLabel("${takes.size} takes · ${"%.1f".format(totalMb)} MB", tracking = 0.13f)
                 }
-                MicroLabel("date ▾", color = Tok.inkLow, tracking = 0.13f)
+                MicroLabel(
+                    "$sort ▾", color = Tok.inkLow, tracking = 0.1f,
+                    modifier = Modifier.clickable { sortDialog = true }.padding(6.dp),
+                )
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Tok.line))
 
-        if (takes.isEmpty()) {
+        if (sorted.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 MicroLabel("no takes yet — record one", color = Tok.inkLow, tracking = 0.12f)
             }
         } else {
             LazyColumn(Modifier.fillMaxSize().padding(horizontal = 22.dp)) {
-                items(takes, key = { it.id }) { t ->
+                items(sorted, key = { it.id }) { t ->
                     TakeRow(
                         t = t,
-                        playing = playingId == t.id,
-                        onPlay = { togglePlay(t) },
+                        playing = pc.current?.id == t.id && pc.playing,
+                        onPlay = { pc.toggle(t, settings.path) },
                         onRename = { renaming = t },
                         onDelete = {
                             scope.launch {
-                                withContext(Dispatchers.IO) { runCatching { TakesRepo.delete(t.id) } }
-                                if (playingId == t.id) stopPlay()
+                                withContext(Dispatchers.IO) { runCatching { TakesRepo.delete(settings.path, t.id) } }
                                 reload++
                             }
                         },
@@ -149,7 +130,7 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
                 }
                 item {
                     MicroLabel(
-                        "/sdcard/OP-Rec · non-destructive",
+                        "${settings.path} · non-destructive",
                         color = Tok.inkLow, tracking = 0.12f, align = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
                     )
@@ -158,17 +139,21 @@ fun LibraryScreen(modifier: Modifier = Modifier) {
         }
     }
 
+    if (sortDialog) {
+        PickDialog("sort by", SORTS, { it }, sort, { sort = it; sortDialog = false }, { sortDialog = false })
+    }
     renaming?.let { t ->
-        RenameDialog(
-            initial = t.name.ifBlank { "" },
-            onDismiss = { renaming = null },
+        NameDialog(
+            title = "rename take",
+            initial = t.name,
             onConfirm = { newName ->
                 renaming = null
                 scope.launch {
-                    withContext(Dispatchers.IO) { runCatching { TakesRepo.rename(t.id, newName) } }
+                    withContext(Dispatchers.IO) { runCatching { TakesRepo.rename(settings.path, t.id, newName) } }
                     reload++
                 }
             },
+            onDismiss = { renaming = null },
         )
     }
 }
@@ -185,7 +170,6 @@ private fun TakeRow(
     val clock = remember(t.ms) { SimpleDateFormat("HH:mm", Locale.US).format(Date(t.ms)) }
     val date = remember(t.ms) { SimpleDateFormat("MM·dd", Locale.US).format(Date(t.ms)) }
     Row(Modifier.fillMaxWidth().padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-        // play / stop
         Box(
             Modifier.size(30.dp).clip(CircleShape)
                 .background(if (playing) Tok.accent else Tok.bg2)
@@ -219,7 +203,7 @@ private fun TakeRow(
             MicroLabel("$date · ${fmtDur(t.durSec)} · ${"%.1f".format(t.sizeBytes / 1_048_576.0)} MB", color = Tok.inkLow, size = 10.sp, tracking = 0.1f)
         }
         Spacer(Modifier.width(8.dp))
-        WaveSprite(t.ms, Modifier.width(70.dp).height(26.dp))
+        WaveSprite(t.ms, Modifier.width(64.dp).height(26.dp))
         Spacer(Modifier.width(6.dp))
         Box {
             Text("⋯", color = Tok.inkLow, fontSize = 18.sp, modifier = Modifier.clickable { menu = true }.padding(horizontal = 6.dp, vertical = 4.dp))
@@ -231,28 +215,13 @@ private fun TakeRow(
     }
 }
 
-@Composable
-private fun RenameDialog(initial: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
-    var value by remember { mutableStateOf(TextFieldValue(initial)) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("rename take", fontFamily = Grotesk) },
-        text = { OutlinedTextField(value = value, onValueChange = { value = it }, singleLine = true) },
-        confirmButton = {
-            TextButton(onClick = { if (value.text.isNotBlank()) onConfirm(value.text.trim()) }) { Text("save") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("cancel") } },
-        containerColor = Tok.bg1,
-    )
-}
-
 private fun fmtDur(sec: Int): String = "%d:%02d".format(sec / 60, sec % 60)
 
 @Composable
 private fun WaveSprite(seedL: Long, modifier: Modifier) {
     val seed = (seedL % 100000L).toInt()
     Canvas(modifier) {
-        val n = 38
+        val n = 36
         var s = seed * 131 + 7
         fun rnd(): Float { s = (s * 1103515245 + 12345) and 0x7fffffff; return (s % 1000) / 1000f }
         val gap = 2f

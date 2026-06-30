@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,8 +46,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.oprec.capture.RootTinycapBackend
+import com.oprec.capture.TakesRepo
 import com.oprec.ui.AppSettings
 import com.oprec.ui.MicroLabel
+import com.oprec.ui.NameDialog
 import com.oprec.ui.fmtDb
 import com.oprec.ui.fmtTime
 import com.oprec.ui.theme.Dseg14
@@ -69,6 +72,9 @@ fun RecordScreen(settings: AppSettings, modifier: Modifier = Modifier) {
     var cardIndex by remember { mutableStateOf<Int?>(null) }
     var recording by remember { mutableStateOf(false) }
     var recT by remember { mutableFloatStateOf(0f) }
+    var recStartMs by remember { mutableLongStateOf(0L) }
+    var currentTakeId by remember { mutableStateOf<String?>(null) }
+    var pendingName by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableIntStateOf(0) }
     val haptics = LocalHapticFeedback.current
 
@@ -102,7 +108,7 @@ fun RecordScreen(settings: AppSettings, modifier: Modifier = Modifier) {
                 engine.intro(introEase(p.coerceIn(0f, 1f)))
             } else {
                 engine.step(dt, t, Intensity.Calm, connected)
-                if (recording) recT += dt
+                if (recording) recT = (System.currentTimeMillis() - recStartMs) / 1000f
             }
             tick++
         },
@@ -174,18 +180,40 @@ fun RecordScreen(settings: AppSettings, modifier: Modifier = Modifier) {
                 val card = cardIndex ?: return@RecordButton
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 if (!recording) {
-                    recording = true
+                    val ms = System.currentTimeMillis()
+                    currentTakeId = "take_$ms"
+                    recStartMs = ms
                     recT = 0f
-                    val path = "/sdcard/OP-Rec/take_${System.currentTimeMillis()}/00_raw.wav"
+                    recording = true
+                    val path = "${settings.path}/$currentTakeId/00_raw.wav"
                     scope.launch(Dispatchers.IO) { runCatching { backend.startRecord(card, path, settings.rate, settings.bits) } }
                 } else {
                     recording = false
                     scope.launch(Dispatchers.IO) { runCatching { backend.stop() } }
+                    pendingName = currentTakeId // prompt to name the take just saved
                 }
             }
             Spacer(Modifier.height(16.dp))
             MicroLabel(if (recording) "stop" else "rec", tracking = 0.2f)
         }
+    }
+
+    pendingName?.let { id ->
+        NameDialog(
+            title = "name take",
+            initial = "",
+            confirmLabel = "keep",
+            dismissLabel = "discard",
+            allowBlank = true,
+            onConfirm = { name ->
+                if (name.isNotBlank()) scope.launch(Dispatchers.IO) { runCatching { TakesRepo.rename(settings.path, id, name) } }
+                pendingName = null
+            },
+            onDismiss = {
+                scope.launch(Dispatchers.IO) { runCatching { TakesRepo.delete(settings.path, id) } }
+                pendingName = null
+            },
+        )
     }
 }
 

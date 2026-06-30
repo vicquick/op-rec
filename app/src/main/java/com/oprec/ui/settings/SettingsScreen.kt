@@ -22,6 +22,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,15 +36,19 @@ import com.oprec.ui.AppSettings
 import com.oprec.ui.DEPTHS
 import com.oprec.ui.LUFS_STEPS
 import com.oprec.ui.MicroLabel
+import com.oprec.ui.NameDialog
+import com.oprec.ui.PickDialog
 import com.oprec.ui.RATES
 import com.oprec.ui.theme.Dseg7
 import com.oprec.ui.theme.Grotesk
 import com.oprec.ui.theme.Tok
 
-private fun <T> cycle(list: List<T>, cur: T): T = list[(list.indexOf(cur).coerceAtLeast(0) + 1) % list.size]
+private fun rateLbl(r: Int) = if (r % 1000 == 0) "${r / 1000}K" else "%.1fK".format(r / 1000f)
 
 @Composable
 fun SettingsScreen(settings: AppSettings, modifier: Modifier = Modifier) {
+    var dialog by remember { mutableStateOf<String?>(null) }
+
     Column(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 26.dp, bottom = 16.dp)) {
             Text("settings", color = Tok.inkHi, fontFamily = Grotesk, fontWeight = FontWeight.W600, fontSize = 22.sp)
@@ -49,22 +56,18 @@ fun SettingsScreen(settings: AppSettings, modifier: Modifier = Modifier) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Tok.line))
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
             Section("capture")
-            CycleRow("sample rate", settings.rateLabel()) { settings.rate = cycle(RATES, settings.rate); settings.persist() }
-            CycleRow("bit depth", settings.bitsLabel()) { settings.bits = cycle(DEPTHS, settings.bits); settings.persist() }
+            PickRow("sample rate", rateLbl(settings.rate)) { dialog = "rate" }
+            PickRow("bit depth", "S${settings.bits}") { dialog = "bits" }
             ValueRow("backend", "ROOT · ALSA")
 
             Section("master defaults")
-            CycleRow("target loudness", "${"%.1f".format(settings.targetLufs)} LUFS") {
-                settings.targetLufs = cycle(LUFS_STEPS, settings.targetLufs); settings.persist()
-            }
-            CycleRow("format", settings.format.uppercase()) {
-                settings.format = if (settings.format == "mp3") "flac" else "mp3"; settings.persist()
-            }
+            PickRow("target loudness", "${"%.1f".format(settings.targetLufs)} LUFS") { dialog = "lufs" }
+            PickRow("format", settings.format.uppercase()) { dialog = "fmt" }
             ToggleRow("keep intermediates", settings.keep) { settings.keep = !settings.keep; settings.persist() }
             ToggleRow("auto-master on stop", settings.auto) { settings.auto = !settings.auto; settings.persist() }
 
             Section("storage")
-            ValueRow("path", "/sdcard/OP-Rec")
+            PickRow("path", settings.path) { dialog = "path" }
 
             MicroLabel(
                 "OP-Rec 0.1 · path a · tinycap + ffmpeg",
@@ -72,6 +75,14 @@ fun SettingsScreen(settings: AppSettings, modifier: Modifier = Modifier) {
                 modifier = Modifier.fillMaxWidth().padding(vertical = 26.dp),
             )
         }
+    }
+
+    when (dialog) {
+        "rate" -> PickDialog("sample rate", RATES, ::rateLbl, settings.rate, { settings.rate = it; settings.persist(); dialog = null }, { dialog = null })
+        "bits" -> PickDialog("bit depth", DEPTHS, { "S$it" }, settings.bits, { settings.bits = it; settings.persist(); dialog = null }, { dialog = null })
+        "lufs" -> PickDialog("target loudness", LUFS_STEPS, { "%.1f LUFS".format(it) }, settings.targetLufs, { settings.targetLufs = it; settings.persist(); dialog = null }, { dialog = null })
+        "fmt" -> PickDialog("format", listOf("mp3", "flac"), { it.uppercase() }, settings.format, { settings.format = it; settings.persist(); dialog = null }, { dialog = null })
+        "path" -> NameDialog("storage path", settings.path, onConfirm = { settings.path = it; settings.persist(); dialog = null }, onDismiss = { dialog = null })
     }
 }
 
@@ -81,7 +92,7 @@ private fun Section(title: String) {
 }
 
 @Composable
-private fun CycleRow(label: String, value: String, onTap: () -> Unit) {
+private fun PickRow(label: String, value: String, onTap: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onTap).padding(vertical = 13.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -89,9 +100,9 @@ private fun CycleRow(label: String, value: String, onTap: () -> Unit) {
     ) {
         Text(label, color = Tok.inkHi, fontFamily = Grotesk, fontSize = 14.sp)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(value, fontFamily = Dseg7, fontSize = 13.sp, color = Tok.accent)
+            Text(value, color = Tok.accent, fontFamily = Grotesk, fontWeight = FontWeight.W500, fontSize = 13.sp)
             Spacer(Modifier.width(8.dp))
-            MicroLabel("›", color = Tok.inkLow, size = 13.sp, tracking = 0f)
+            MicroLabel("›", color = Tok.inkLow, size = 14.sp, tracking = 0f)
         }
     }
     Box(Modifier.fillMaxWidth().height(1.dp).background(Tok.line))

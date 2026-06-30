@@ -21,11 +21,13 @@ class AppSettings(context: Context) {
     var format by mutableStateOf(sp.getString("fmt", "mp3") ?: "mp3")
     var keep by mutableStateOf(sp.getBoolean("keep", true))
     var auto by mutableStateOf(sp.getBoolean("auto", false))
+    var path by mutableStateOf(sp.getString("path", "/sdcard/OP-Rec") ?: "/sdcard/OP-Rec")
 
     fun persist() {
         sp.edit()
             .putInt("rate", rate).putInt("bits", bits).putFloat("lufs", targetLufs)
             .putString("fmt", format).putBoolean("keep", keep).putBoolean("auto", auto)
+            .putString("path", path)
             .apply()
     }
 
