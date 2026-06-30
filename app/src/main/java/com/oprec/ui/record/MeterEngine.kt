@@ -48,7 +48,25 @@ class MeterEngine {
 
     private var dbHoldT = 0f
 
+    /** When true, levels come from real PCM (feed()) instead of the synthetic signal. */
+    @Volatile var external = false
+    @Volatile private var exL = 0f
+    @Volatile private var exR = 0f
+
+    /** Push real per-channel peak (0..1) from the capture backend. */
+    fun feed(l: Float, r: Float) { exL = l; exR = r }
+
     fun clearClip() { clipped = false }
+
+    /** Apply a 0..1 sample to a channel through the ballistics + peak-hold + clip. */
+    private fun apply(c: Chan, dt: Float, sample: Float) {
+        if (sample >= 1.0f && !clipped) clipped = true
+        val target = min(1f, sample)
+        if (target > c.level) c.level = target else c.level += (target - c.level) * min(1f, dt / 0.3f)
+        val lit = round(c.level * seg) - 1
+        if (lit > c.peakIdx) { c.peakIdx = lit; c.holdT = 1.2f }
+        else { c.holdT -= dt; if (c.holdT <= 0) c.peakIdx = max(lit, c.peakIdx - dt * 22f) }
+    }
 
     private fun signal(c: Chan, t: Float, cfg: Intensity): Float {
         val n = cfg.center + cfg.swing *
@@ -76,8 +94,13 @@ class MeterEngine {
     }
 
     fun step(dt: Float, t: Float, cfg: Intensity, live: Boolean) {
-        stepChan(l, dt, t, cfg, live)
-        stepChan(r, dt, t, cfg, live)
+        if (external) {
+            apply(l, dt, exL)
+            apply(r, dt, exR)
+        } else {
+            stepChan(l, dt, t, cfg, live)
+            stepChan(r, dt, t, cfg, live)
+        }
         // dB peak readout with hold + decay
         val lv = max(l.level, r.level)
         var db = if (lv <= 0.0006f) -60f else (lv - 1f) * 48f

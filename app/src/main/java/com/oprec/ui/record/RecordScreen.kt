@@ -23,40 +23,76 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.oprec.capture.RootTinycapBackend
 import com.oprec.ui.MicroLabel
 import com.oprec.ui.fmtDb
 import com.oprec.ui.fmtTime
 import com.oprec.ui.theme.Dseg14
 import com.oprec.ui.theme.Dseg7
 import com.oprec.ui.theme.Tok
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 @Composable
 fun RecordScreen(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
     val engine = remember { MeterEngine() }
-    var connected by remember { mutableStateOf(true) }
+    val backend = remember { RootTinycapBackend(context) }
+    val scope = rememberCoroutineScope()
+    var connected by remember { mutableStateOf(false) }
+    var cardIndex by remember { mutableStateOf<Int?>(null) }
     var recording by remember { mutableStateOf(false) }
     var recT by remember { mutableFloatStateOf(0f) }
     var tick by remember { mutableIntStateOf(0) }
     val haptics = LocalHapticFeedback.current
+
+    // real device detection — poll /proc/asound/cards; feed real PCM levels to the meter
+    LaunchedEffect(Unit) {
+        backend.onLevel = { l, r -> engine.feed(l, r) }
+        while (true) {
+            val c = withContext(Dispatchers.IO) { runCatching { backend.detectCard() }.getOrNull() }
+            connected = c != null
+            cardIndex = c
+            engine.external = c != null
+            delay(1500)
+        }
+    }
+    // monitor when connected & idle; release when gone
+    LaunchedEffect(connected, cardIndex, recording) {
+        val card = cardIndex
+        withContext(Dispatchers.IO) {
+            if (connected && card != null && !recording) runCatching { backend.startMonitor(card) }
+            else if (!connected) runCatching { backend.stop() }
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose { Thread { runCatching { backend.stop() } }.start() }
+    }
 
     LaunchedFrameLoop(
         onFrame = { dt, t, now, introUntil ->
@@ -78,7 +114,12 @@ fun RecordScreen(modifier: Modifier = Modifier) {
     ) {
         // ---- device chip ----
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            DeviceChip(connected) { connected = !connected }
+            DeviceChip(connected) {
+                scope.launch {
+                    val c = withContext(Dispatchers.IO) { runCatching { backend.detectCard() }.getOrNull() }
+                    connected = c != null; cardIndex = c; engine.external = c != null
+                }
+            }
         }
 
         // ---- meter block ----
@@ -129,10 +170,17 @@ fun RecordScreen(modifier: Modifier = Modifier) {
             }
             Spacer(Modifier.height(16.dp))
             RecordButton(recording, connected) {
-                if (!connected) return@RecordButton
-                recording = !recording
-                if (recording) recT = 0f
+                val card = cardIndex ?: return@RecordButton
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                if (!recording) {
+                    recording = true
+                    recT = 0f
+                    val path = "/sdcard/OP-Rec/take_${System.currentTimeMillis()}/00_raw.wav"
+                    scope.launch(Dispatchers.IO) { runCatching { backend.startRecord(card, path) } }
+                } else {
+                    recording = false
+                    scope.launch(Dispatchers.IO) { runCatching { backend.stop() } }
+                }
             }
             Spacer(Modifier.height(16.dp))
             MicroLabel(if (recording) "stop" else "rec", tracking = 0.2f)

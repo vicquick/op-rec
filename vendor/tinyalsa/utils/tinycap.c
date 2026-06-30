@@ -87,6 +87,7 @@ int main(int argc, char **argv)
     unsigned int capture_time = UINT_MAX;
     enum pcm_format format;
     int no_header = 0;
+    int meter_only = 0;
 
     if (argc < 2) {
         fprintf(stderr, "Usage: %s {file.wav | --} [-D card] [-d device] [-c channels] "
@@ -99,6 +100,12 @@ int main(int argc, char **argv)
         file = stdout;
         prinfo = 0;
         no_header = 1;
+    } else if (strcmp(argv[1],"--meter") == 0) {
+        /* OP-Rec monitor mode: capture for metering only, write no file. */
+        file = NULL;
+        prinfo = 0;
+        no_header = 1;
+        meter_only = 1;
     } else {
         file = fopen(argv[1], "wb");
         if (!file) {
@@ -106,6 +113,7 @@ int main(int argc, char **argv)
             return 1;
         }
     }
+    (void)meter_only;
 
     /* parse command line arguments */
     argv += 2;
@@ -198,7 +206,9 @@ int main(int argc, char **argv)
         fwrite(&header, sizeof(struct wav_header), 1, file);
     }
 
-    fclose(file);
+    if (file) {
+        fclose(file);
+    }
 
     return 0;
 }
@@ -249,15 +259,40 @@ unsigned int capture_sample(FILE *file, unsigned int card, unsigned int device,
     bytes_per_frame = pcm_frames_to_bytes(pcm, 1);
     total_frames_read = 0;
     frames_read = 0;
+    /* OP-Rec: stream live per-channel peak levels (0..1) to stderr so the app
+       can drive a real-time meter while the WAV is written to `file`. */
+    int meter_s32 = (pcm_format_to_bits(format) == 32) && (channels >= 2);
+    int r;
     while (capturing) {
-        frames_read = pcm_readi(pcm, buffer, pcm_get_buffer_size(pcm));
+        r = pcm_readi(pcm, buffer, pcm_get_buffer_size(pcm));
+        if (r < 0) {
+            fprintf(stderr, "PCM read error (%d)\n", r);
+            break;
+        }
+        frames_read = (unsigned int) r;
         total_frames_read += frames_read;
         if ((total_frames_read / rate) >= capture_time) {
             capturing = 0;
         }
-        if (fwrite(buffer, bytes_per_frame, frames_read, file) != frames_read) {
+        if (file && fwrite(buffer, bytes_per_frame, frames_read, file) != frames_read) {
             fprintf(stderr,"Error capturing sample\n");
             break;
+        }
+        if (meter_s32 && frames_read > 0) {
+            int32_t *s = (int32_t *)buffer;
+            int64_t maxl = 0, maxr = 0;
+            unsigned int i;
+            for (i = 0; i < frames_read; i++) {
+                int64_t a = s[i * channels];
+                int64_t b = s[i * channels + 1];
+                if (a < 0) a = -a;
+                if (b < 0) b = -b;
+                if (a > maxl) maxl = a;
+                if (b > maxr) maxr = b;
+            }
+            fprintf(stderr, "LV %.4f %.4f\n",
+                    (double)maxl / 2147483648.0, (double)maxr / 2147483648.0);
+            fflush(stderr);
         }
     }
 
