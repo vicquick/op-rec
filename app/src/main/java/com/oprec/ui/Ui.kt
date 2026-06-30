@@ -23,6 +23,8 @@ fun MicroLabel(
     tracking: Float = 0.14f,
     weight: FontWeight = FontWeight.W600,
     align: TextAlign? = null,
+    maxLines: Int = Int.MAX_VALUE,
+    softWrap: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     Text(
@@ -33,6 +35,8 @@ fun MicroLabel(
         fontSize = size,
         letterSpacing = tracking.em,
         textAlign = align,
+        maxLines = maxLines,
+        softWrap = softWrap,
         modifier = modifier,
     )
 }

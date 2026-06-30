@@ -212,15 +212,15 @@ private fun TakeRow(
             )
             Spacer(Modifier.height(3.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                MicroLabel("$date · $clock · ${"%.1f".format(t.sizeBytes / 1_048_576.0)} MB", color = Tok.inkLow, size = 10.sp, tracking = 0.1f)
+                MicroLabel("$date · $clock · ${"%.1f".format(t.sizeBytes / 1_048_576.0)} MB", color = Tok.inkLow, size = 10.sp, tracking = 0.08f, maxLines = 1, softWrap = false)
                 if (t.mastered) {
                     Spacer(Modifier.width(6.dp))
-                    MicroLabel("· mastered", color = Tok.accent, size = 10.sp, tracking = 0.1f)
+                    MicroLabel("master", color = Tok.accent, size = 9.sp, tracking = 0.08f, maxLines = 1, softWrap = false)
                 }
             }
         }
         Spacer(Modifier.width(8.dp))
-        WaveThumb(env, t.ms, Modifier.width(64.dp).height(26.dp))
+        WaveThumb(env, t.ms, Modifier.width(52.dp).height(26.dp))
         Spacer(Modifier.width(6.dp))
         Box {
             Text("⋯", color = Tok.inkLow, fontSize = 18.sp, modifier = Modifier.clickable { menu = true }.padding(horizontal = 6.dp, vertical = 4.dp))
