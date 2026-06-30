@@ -1,0 +1,321 @@
+package com.oprec.ui.master
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.oprec.capture.MasterEngine
+import com.oprec.capture.TakeFile
+import com.oprec.capture.WaveDb
+import com.oprec.ui.AppSettings
+import com.oprec.ui.MicroLabel
+import com.oprec.ui.PlaybackController
+import com.oprec.ui.theme.Dseg7
+import com.oprec.ui.theme.Grotesk
+import com.oprec.ui.theme.Tok
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.max
+
+private data class Preset(val id: String, val lufs: Float, val drive: Float, val ceil: Float)
+private val PRESETS = listOf(
+    Preset("mellow", -16f, 0f, -1f),
+    Preset("club", -9f, 3f, -1f),
+    Preset("loud", -7f, 5f, -0.5f),
+)
+
+@Composable
+fun MasterScreen(
+    take: TakeFile,
+    settings: AppSettings,
+    pc: PlaybackController,
+    waveDb: WaveDb,
+    onBack: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val rawPath = "${settings.path}/${take.id}/00_raw.wav"
+
+    var analysis by remember { mutableStateOf<MasterEngine.Analysis?>(null) }
+    var measuring by remember { mutableStateOf(true) }
+    var preset by remember { mutableStateOf("club") }
+    var target by remember { mutableFloatStateOf(settings.targetLufs) }
+    var drive by remember { mutableFloatStateOf(3f) }
+    var ceiling by remember { mutableFloatStateOf(-1f) }
+    var format by remember { mutableStateOf(settings.format) }
+    var rendering by remember { mutableStateOf(false) }
+    var renderMsg by remember { mutableStateOf<String?>(null) }
+    var rendered by remember { mutableStateOf(false) }
+    val env = remember(take.id) { waveDb.get(take.id) }
+
+    LaunchedEffect(take.id) {
+        measuring = true
+        val a = withContext(Dispatchers.IO) { runCatching { MasterEngine.measure(rawPath) }.getOrNull() }
+        analysis = a
+        measuring = false
+        // auto pick a preset from loudness
+        val p = when {
+            a == null -> "club"
+            a.i > -9f -> "mellow"
+            else -> "club"
+        }
+        applyPreset(p) { tgt, dr, cl -> preset = p; target = tgt; drive = dr; ceiling = cl }
+        rendered = withContext(Dispatchers.IO) { masterExists("${settings.path}/${take.id}/05_master.$format") }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        // header
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 22.dp, top = 22.dp, bottom = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(30.dp).clip(RoundedCornerShape(6.dp)).background(Tok.bg2).border(1.dp, Tok.line, RoundedCornerShape(6.dp))
+                    .clickable(onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) { Text("‹", color = Tok.inkMid, fontSize = 20.sp) }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(take.name.ifBlank { "untitled" }, color = Tok.inkHi, fontFamily = Grotesk, fontWeight = FontWeight.W600, fontSize = 18.sp)
+                MicroLabel("master · ${settings.rateLabel()} / ${settings.bitsLabel()}", color = Tok.inkLow, size = 10.sp, tracking = 0.12f, modifier = Modifier.padding(top = 3.dp))
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Tok.line))
+
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
+            Spacer(Modifier.height(16.dp))
+            WaveBig(env)
+            Spacer(Modifier.height(18.dp))
+
+            // analysis card
+            AnalysisCard(measuring, analysis, target)
+            Spacer(Modifier.height(18.dp))
+
+            // presets
+            MicroLabel("preset", color = Tok.inkMid, tracking = 0.16f)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PRESETS.forEach { p ->
+                    Chip(p.id, p.id == preset) {
+                        applyPreset(p.id) { t, d, c -> preset = p.id; target = t; drive = d; ceiling = c }
+                    }
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+
+            // manual
+            SliderRow("target lufs", "%.1f".format(target)) {
+                LabeledSlider(target, -16f, -6f) { target = (it * 2).toInt() / 2f; preset = "custom" }
+            }
+            SliderRow("drive", "%.1f".format(drive)) {
+                LabeledSlider(drive, 0f, 12f) { drive = (it * 2).toInt() / 2f; preset = "custom" }
+            }
+            SliderRow("ceiling dbtp", "%.1f".format(ceiling)) {
+                LabeledSlider(ceiling, -3f, 0f) { ceiling = (it * 10).toInt() / 10f; preset = "custom" }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                MicroLabel("format", color = Tok.inkMid, tracking = 0.14f)
+                Row(Modifier.clip(RoundedCornerShape(5.dp)).border(1.dp, Tok.line, RoundedCornerShape(5.dp))) {
+                    Seg("mp3 320", format == "mp3") { format = "mp3" }
+                    Seg("flac", format == "flac") { format = "flac" }
+                }
+            }
+            Spacer(Modifier.height(22.dp))
+
+            // A/B
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Ab("play raw", Modifier.weight(1f)) { pc.toggle(take, settings.path) }
+                Ab(if (rendered) "play master" else "master n/a", Modifier.weight(1f), enabled = rendered) {
+                    if (rendered) pc.playMaster(take, settings.path, format)
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+
+            // render
+            renderMsg?.let {
+                MicroLabel(it, color = if (rendered) Tok.accent else Tok.inkMid, tracking = 0.12f, modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp))
+            }
+            Box(
+                Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(6.dp))
+                    .background(if (rendering) Tok.bg2 else Tok.accent)
+                    .clickable(enabled = !rendering) {
+                        rendering = true; renderMsg = "rendering…"
+                        scope.launch {
+                            val out = "${settings.path}/${take.id}/05_master.$format"
+                            val ok = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    MasterEngine.render(rawPath, out, MasterEngine.Params(target, drive, ceiling, format), analysis)
+                                }.getOrDefault(false)
+                            }
+                            rendering = false; rendered = ok
+                            renderMsg = if (ok) "done · 05_master.$format" else "render failed — check ffmpeg"
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (rendering) "rendering…" else "render master",
+                    color = if (rendering) Tok.inkMid else Tok.bg0,
+                    fontFamily = Grotesk, fontWeight = FontWeight.W700, fontSize = 13.sp,
+                )
+            }
+            Spacer(Modifier.height(28.dp))
+        }
+    }
+}
+
+private inline fun applyPreset(id: String, set: (Float, Float, Float) -> Unit) {
+    val p = PRESETS.find { it.id == id } ?: return
+    set(p.lufs, p.drive, p.ceil)
+}
+
+private fun masterExists(path: String): Boolean = try {
+    ProcessBuilder("su", "-c", "stat -c %s '$path' 2>/dev/null").redirectErrorStream(true)
+        .start().inputStream.bufferedReader().readText().trim().toLongOrNull()?.let { it > 1000L } ?: false
+} catch (e: Exception) { false }
+
+@Composable
+private fun AnalysisCard(measuring: Boolean, a: MasterEngine.Analysis?, target: Float) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(Tok.bg1).border(1.dp, Tok.line, RoundedCornerShape(6.dp)).padding(14.dp)) {
+        MicroLabel("analysis", color = Tok.inkLow, tracking = 0.18f)
+        Spacer(Modifier.height(8.dp))
+        if (measuring || a == null) {
+            Text(if (measuring) "analysing…" else "couldn't analyse", color = Tok.inkMid, fontFamily = Grotesk, fontSize = 14.sp)
+        } else {
+            Text(
+                "${"%.1f".format(a.i)} LUFS  ·  ${"%.1f".format(a.tp)} dBTP  ·  LRA ${"%.1f".format(a.lra)}",
+                color = Tok.inkHi, fontFamily = Dseg7, fontSize = 15.sp,
+            )
+            Spacer(Modifier.height(8.dp))
+            hints(a, target).forEach { h ->
+                Row(Modifier.padding(top = 4.dp)) {
+                    Text("→ ", color = Tok.accent, fontSize = 13.sp)
+                    Text(h, color = Tok.inkMid, fontFamily = Grotesk, fontSize = 13.sp)
+                }
+            }
+        }
+    }
+}
+
+private fun hints(a: MasterEngine.Analysis, target: Float): List<String> {
+    val out = mutableListOf<String>()
+    val lift = target - a.i
+    when {
+        a.i < -14f -> out += "quiet at ${"%.1f".format(a.i)} LUFS → +${"%.1f".format(lift)} dB to target"
+        a.i > -9f -> out += "already loud (${"%.1f".format(a.i)} LUFS)"
+        else -> out += "${"%.1f".format(a.i)} LUFS → ${if (lift >= 0) "+" else ""}${"%.1f".format(lift)} dB to target"
+    }
+    out += if (a.tp > -1f) "hot peaks ${"%.1f".format(a.tp)} dBTP → limiter will catch" else "peaks ${"%.1f".format(a.tp)} dBTP, headroom ok"
+    out += if (a.lra > 10f) "wide dynamics (LRA ${"%.1f".format(a.lra)}) → punch tightens" else "moderate dynamics (LRA ${"%.1f".format(a.lra)})"
+    return out
+}
+
+@Composable
+private fun WaveBig(env: FloatArray?) {
+    Canvas(Modifier.fillMaxWidth().height(64.dp)) {
+        if (env == null || env.isEmpty()) {
+            drawRect(Tok.bg2, size = Size(size.width, 2f), topLeft = Offset(0f, size.height / 2f))
+            return@Canvas
+        }
+        val n = env.size; val gap = 2f; val w = (size.width - gap * (n - 1)) / n
+        for (i in 0 until n) {
+            val h = max(0.03f, env[i]) * size.height
+            drawRect(Tok.inkLow, topLeft = Offset(i * (w + gap), (size.height - h) / 2f), size = Size(w, h))
+        }
+    }
+}
+
+@Composable
+private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.clip(RoundedCornerShape(50)).background(if (selected) Tok.accent else Tok.bg2)
+            .border(1.dp, if (selected) Tok.accent else Tok.line, RoundedCornerShape(50))
+            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+    ) {
+        MicroLabel(label, color = if (selected) Tok.bg0 else Tok.inkMid, tracking = 0.1f)
+    }
+}
+
+@Composable
+private fun SliderRow(label: String, value: String, slider: @Composable () -> Unit) {
+    Column(Modifier.padding(bottom = 14.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            MicroLabel(label, color = Tok.inkMid, tracking = 0.13f)
+            Text(value, fontFamily = Dseg7, fontSize = 15.sp, color = Tok.inkHi)
+        }
+        Spacer(Modifier.height(6.dp))
+        slider()
+    }
+}
+
+@Composable
+private fun LabeledSlider(value: Float, min: Float, max: Float, onChange: (Float) -> Unit) {
+    val frac = ((value - min) / (max - min)).coerceIn(0f, 1f)
+    Canvas(
+        Modifier.fillMaxWidth().height(26.dp)
+            .pointerInput(Unit) { detectTapGestures { o -> onChange(min + (o.x / size.width).coerceIn(0f, 1f) * (max - min)) } }
+            .pointerInput(Unit) { detectHorizontalDragGestures { c, _ -> onChange(min + (c.position.x / size.width).coerceIn(0f, 1f) * (max - min)) } },
+    ) {
+        val cy = size.height / 2f
+        drawRoundRect(Tok.bg3, topLeft = Offset(0f, cy - 2f), size = Size(size.width, 4f), cornerRadius = CornerRadius(2f))
+        drawRoundRect(Tok.inkMid, topLeft = Offset(0f, cy - 2f), size = Size(frac * size.width, 4f), cornerRadius = CornerRadius(2f))
+        val tx = frac * size.width
+        drawRoundRect(Tok.bg2, topLeft = Offset(tx - 11f, cy - 9f), size = Size(22f, 18f), cornerRadius = CornerRadius(3f))
+    }
+}
+
+@Composable
+private fun Seg(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(Modifier.background(if (selected) Tok.bg3 else Color.Transparent).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp)) {
+        MicroLabel(label, color = if (selected) Tok.inkHi else Tok.inkLow, size = 10.sp, tracking = 0.1f)
+    }
+}
+
+@Composable
+private fun Ab(label: String, modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(
+        modifier.height(44.dp).clip(RoundedCornerShape(6.dp)).background(Tok.bg2).border(1.dp, Tok.line, RoundedCornerShape(6.dp))
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        MicroLabel(label, color = if (enabled) Tok.inkHi else Tok.inkLow, tracking = 0.12f)
+    }
+}

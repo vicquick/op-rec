@@ -40,6 +40,7 @@ class CaptureController(
     var elapsedSec by mutableFloatStateOf(0f); private set
     var pendingName by mutableStateOf<String?>(null)
     var tick by mutableIntStateOf(0); private set
+    var takesVersion by mutableIntStateOf(0); private set
 
     private var currentTakeId: String? = null
     private var recStartMs = 0L
@@ -100,12 +101,14 @@ class CaptureController(
             if (name.isNotBlank()) scope.launch(Dispatchers.IO) { runCatching { TakesRepo.rename(settings.path, id, name) } }
             prewarm(id)
         }
+        takesVersion++
     }
 
     fun discard() {
         val id = pendingName
         pendingName = null
         if (id != null) scope.launch(Dispatchers.IO) { runCatching { TakesRepo.delete(settings.path, id) } }
+        takesVersion++
     }
 
     /** Pre-compute + cache the waveform so the take plays back instantly. */

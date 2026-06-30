@@ -22,7 +22,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import com.oprec.capture.TakeFile
 import com.oprec.capture.WaveDb
+import com.oprec.ui.master.MasterScreen
 import kotlin.math.min
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,16 +51,20 @@ fun OpRecApp() {
     DisposableEffect(Unit) { onDispose { pc.close(); cap.close() } }
     CaptureLoop(cap)
     var screen by remember { mutableStateOf(Screen.Record) }
+    var masterTake by remember { mutableStateOf<TakeFile?>(null) }
     Column(Modifier.fillMaxSize().background(Tok.bg0)) {
         Box(Modifier.fillMaxWidth().weight(1f)) {
-            when (screen) {
+            val mt = masterTake
+            if (mt != null) {
+                MasterScreen(mt, settings, pc, waveDb, onBack = { masterTake = null })
+            } else when (screen) {
                 Screen.Record -> RecordScreen(cap, settings)
-                Screen.Library -> LibraryScreen(settings, pc, waveDb)
+                Screen.Library -> LibraryScreen(settings, pc, waveDb, cap, onOpen = { masterTake = it })
                 Screen.Settings -> SettingsScreen(settings)
             }
         }
         StatusStrip(cap, pc)
-        BottomNav(screen) { screen = it }
+        BottomNav(screen) { screen = it; masterTake = null }
     }
 
     cap.pendingName?.let {

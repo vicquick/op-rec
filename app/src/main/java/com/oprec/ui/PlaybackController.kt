@@ -24,6 +24,7 @@ import java.io.File
  */
 class PlaybackController(private val context: Context, private val scope: CoroutineScope, private val waveDb: WaveDb) {
     var current by mutableStateOf<TakeFile?>(null); private set
+    var variant by mutableStateOf("raw"); private set
     var playing by mutableStateOf(false); private set
     var positionMs by mutableIntStateOf(0); private set
     var durationMs by mutableIntStateOf(1); private set
@@ -34,23 +35,28 @@ class PlaybackController(private val context: Context, private val scope: Corout
 
     fun toggle(take: TakeFile, dir: String) {
         when {
-            current?.id == take.id && playing -> pause()
-            current?.id == take.id && mp != null -> resume()
-            else -> play(take, dir)
+            current?.id == take.id && variant == "raw" && playing -> pause()
+            current?.id == take.id && variant == "raw" && mp != null -> resume()
+            else -> playPath(take, "raw", "$dir/${take.id}/00_raw.wav", take.id)
         }
     }
 
-    private fun play(take: TakeFile, dir: String) {
+    /** Play a take's rendered master (for A/B). */
+    fun playMaster(take: TakeFile, dir: String, fmt: String) =
+        playPath(take, "master", "$dir/${take.id}/05_master.$fmt", "${take.id}__m")
+
+    private fun playPath(take: TakeFile, v: String, srcPath: String, cacheId: String) {
         stop()
         current = take
+        variant = v
         scope.launch(Dispatchers.IO) {
             val cache = File(context.cacheDir, "preview.wav")
             runCatching {
-                ProcessBuilder("su", "-c", "cp '$dir/${take.id}/00_raw.wav' '${cache.absolutePath}' && chmod 0644 '${cache.absolutePath}'")
+                ProcessBuilder("su", "-c", "cp '$srcPath' '${cache.absolutePath}' && chmod 0644 '${cache.absolutePath}'")
                     .start().waitFor()
             }
             WavUtil.fixHeader(cache)
-            val env = waveDb.get(take.id) ?: WavUtil.envelope(cache).also { waveDb.put(take.id, it) }
+            val env = waveDb.get(cacheId) ?: WavUtil.envelope(cache).also { waveDb.put(cacheId, it) }
             val player = runCatching {
                 MediaPlayer().apply {
                     setDataSource(cache.absolutePath)
