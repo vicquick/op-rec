@@ -58,18 +58,18 @@ class RootTinycapBackend(private val context: Context) {
         su("cp '${staged.absolutePath}' $runBin && chmod 0755 $runBin")
     }
 
-    fun startMonitor(card: Int) = launch(card, "--meter", Mode.MONITOR)
+    fun startMonitor(card: Int, rate: Int, bits: Int) = launch(card, "--meter", Mode.MONITOR, rate, bits)
 
-    fun startRecord(card: Int, wavPath: String) {
+    fun startRecord(card: Int, wavPath: String, rate: Int, bits: Int) {
         su("mkdir -p '${File(wavPath).parent}'")
-        launch(card, "'$wavPath'", Mode.RECORD)
+        launch(card, "'$wavPath'", Mode.RECORD, rate, bits)
     }
 
-    private fun launch(card: Int, target: String, m: Mode) {
+    private fun launch(card: Int, target: String, m: Mode, rate: Int, bits: Int) {
         stop()
         ensureBinary()
         mode = m
-        val cmd = "$runBin $target -D $card -d 0 -c 2 -r 44100 -b 32 -p 512 -n 4"
+        val cmd = "$runBin $target -D $card -d 0 -c 2 -r $rate -b $bits -p 512 -n 4"
         val p = ProcessBuilder("su", "-c", cmd).redirectErrorStream(false).start()
         proc = p
         Thread {

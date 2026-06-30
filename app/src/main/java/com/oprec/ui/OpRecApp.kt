@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oprec.ui.library.LibraryScreen
@@ -33,13 +34,15 @@ private enum class Screen { Record, Library, Settings }
 
 @Composable
 fun OpRecApp() {
+    val context = LocalContext.current
+    val settings = remember { AppSettings(context) }
     var screen by remember { mutableStateOf(Screen.Record) }
     Column(Modifier.fillMaxSize().background(Tok.bg0)) {
         Box(Modifier.fillMaxWidth().weight(1f)) {
             when (screen) {
-                Screen.Record -> RecordScreen()
+                Screen.Record -> RecordScreen(settings)
                 Screen.Library -> LibraryScreen()
-                Screen.Settings -> SettingsScreen()
+                Screen.Settings -> SettingsScreen(settings)
             }
         }
         BottomNav(screen) { screen = it }

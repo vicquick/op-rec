@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.oprec.capture.RootTinycapBackend
+import com.oprec.ui.AppSettings
 import com.oprec.ui.MicroLabel
 import com.oprec.ui.fmtDb
 import com.oprec.ui.fmtTime
@@ -59,7 +60,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 @Composable
-fun RecordScreen(modifier: Modifier = Modifier) {
+fun RecordScreen(settings: AppSettings, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val engine = remember { MeterEngine() }
     val backend = remember { RootTinycapBackend(context) }
@@ -86,7 +87,7 @@ fun RecordScreen(modifier: Modifier = Modifier) {
     LaunchedEffect(connected, cardIndex, recording) {
         val card = cardIndex
         withContext(Dispatchers.IO) {
-            if (connected && card != null && !recording) runCatching { backend.startMonitor(card) }
+            if (connected && card != null && !recording) runCatching { backend.startMonitor(card, settings.rate, settings.bits) }
             else if (!connected) runCatching { backend.stop() }
         }
     }
@@ -114,7 +115,7 @@ fun RecordScreen(modifier: Modifier = Modifier) {
     ) {
         // ---- device chip ----
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            DeviceChip(connected) {
+            DeviceChip(connected, "OP-XY · ${settings.bitsLabel()} · ${settings.rateLabel()}") {
                 scope.launch {
                     val c = withContext(Dispatchers.IO) { runCatching { backend.detectCard() }.getOrNull() }
                     connected = c != null; cardIndex = c; engine.external = c != null
@@ -176,7 +177,7 @@ fun RecordScreen(modifier: Modifier = Modifier) {
                     recording = true
                     recT = 0f
                     val path = "/sdcard/OP-Rec/take_${System.currentTimeMillis()}/00_raw.wav"
-                    scope.launch(Dispatchers.IO) { runCatching { backend.startRecord(card, path) } }
+                    scope.launch(Dispatchers.IO) { runCatching { backend.startRecord(card, path, settings.rate, settings.bits) } }
                 } else {
                     recording = false
                     scope.launch(Dispatchers.IO) { runCatching { backend.stop() } }
@@ -204,7 +205,7 @@ private fun LaunchedFrameLoop(onFrame: (dt: Float, t: Float, now: Long, introUnt
 }
 
 @Composable
-private fun DeviceChip(connected: Boolean, onClick: () -> Unit) {
+private fun DeviceChip(connected: Boolean, label: String, onClick: () -> Unit) {
     Row(
         Modifier
             .clip(RoundedCornerShape(50))
@@ -217,7 +218,7 @@ private fun DeviceChip(connected: Boolean, onClick: () -> Unit) {
         Box(Modifier.size(6.dp).clip(CircleShape).background(if (connected) Tok.accent else Tok.inkLow))
         Spacer(Modifier.width(10.dp))
         MicroLabel(
-            if (connected) "OP-XY · S32 · 44.1K" else "no device",
+            if (connected) label else "no device",
             color = if (connected) Tok.inkHi else Tok.inkMid,
             tracking = 0.13f,
         )

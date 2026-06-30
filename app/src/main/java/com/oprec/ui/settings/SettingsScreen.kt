@@ -22,24 +22,26 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.oprec.ui.AppSettings
+import com.oprec.ui.DEPTHS
+import com.oprec.ui.LUFS_STEPS
 import com.oprec.ui.MicroLabel
+import com.oprec.ui.RATES
 import com.oprec.ui.theme.Dseg7
 import com.oprec.ui.theme.Grotesk
 import com.oprec.ui.theme.Tok
 
+private fun <T> cycle(list: List<T>, cur: T): T = list[(list.indexOf(cur).coerceAtLeast(0) + 1) % list.size]
+
 @Composable
-fun SettingsScreen(modifier: Modifier = Modifier) {
-    var keep by remember { mutableStateOf(true) }
-    var auto by remember { mutableStateOf(false) }
+fun SettingsScreen(settings: AppSettings, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 26.dp, bottom = 16.dp)) {
             Text("settings", color = Tok.inkHi, fontFamily = Grotesk, fontWeight = FontWeight.W600, fontSize = 22.sp)
@@ -47,20 +49,26 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Tok.line))
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
             Section("capture")
-            ValueRow("sample rate", "44.1K", mono = true)
-            ValueRow("bit depth", "S32", mono = true)
+            CycleRow("sample rate", settings.rateLabel()) { settings.rate = cycle(RATES, settings.rate); settings.persist() }
+            CycleRow("bit depth", settings.bitsLabel()) { settings.bits = cycle(DEPTHS, settings.bits); settings.persist() }
             ValueRow("backend", "ROOT · ALSA")
+
             Section("master defaults")
-            ValueRow("target loudness", "-9.0 LUFS", mono = true)
-            ToggleRow("keep intermediates", keep) { keep = !keep }
-            ToggleRow("auto-master on stop", auto) { auto = !auto }
+            CycleRow("target loudness", "${"%.1f".format(settings.targetLufs)} LUFS") {
+                settings.targetLufs = cycle(LUFS_STEPS, settings.targetLufs); settings.persist()
+            }
+            CycleRow("format", settings.format.uppercase()) {
+                settings.format = if (settings.format == "mp3") "flac" else "mp3"; settings.persist()
+            }
+            ToggleRow("keep intermediates", settings.keep) { settings.keep = !settings.keep; settings.persist() }
+            ToggleRow("auto-master on stop", settings.auto) { settings.auto = !settings.auto; settings.persist() }
+
             Section("storage")
             ValueRow("path", "/sdcard/OP-Rec")
-            ValueRow("used", "2.4 GB", mono = true)
+
             MicroLabel(
                 "OP-Rec 0.1 · path a · tinycap + ffmpeg",
-                color = Tok.inkLow, tracking = 0.14f,
-                align = androidx.compose.ui.text.style.TextAlign.Center,
+                color = Tok.inkLow, tracking = 0.14f, align = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 26.dp),
             )
         }
@@ -73,15 +81,31 @@ private fun Section(title: String) {
 }
 
 @Composable
-private fun ValueRow(label: String, value: String, mono: Boolean = false) {
+private fun CycleRow(label: String, value: String, onTap: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onTap).padding(vertical = 13.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = Tok.inkHi, fontFamily = Grotesk, fontSize = 14.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(value, fontFamily = Dseg7, fontSize = 13.sp, color = Tok.accent)
+            Spacer(Modifier.width(8.dp))
+            MicroLabel("›", color = Tok.inkLow, size = 13.sp, tracking = 0f)
+        }
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Tok.line))
+}
+
+@Composable
+private fun ValueRow(label: String, value: String) {
     Row(
         Modifier.fillMaxWidth().padding(vertical = 13.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, color = Tok.inkHi, fontFamily = Grotesk, fontSize = 14.sp)
-        if (mono) Text(value, fontFamily = Dseg7, fontSize = 13.sp, color = Tok.inkMid)
-        else MicroLabel(value, color = Tok.inkMid, tracking = 0.1f)
+        MicroLabel(value, color = Tok.inkMid, tracking = 0.1f)
     }
     Box(Modifier.fillMaxWidth().height(1.dp).background(Tok.line))
 }
@@ -100,20 +124,16 @@ private fun ToggleRow(label: String, on: Boolean, onToggle: () -> Unit) {
 }
 
 @Composable
-fun Switch(on: Boolean, onToggle: () -> Unit) {
+private fun Switch(on: Boolean, onToggle: () -> Unit) {
     val x by animateDpAsState(if (on) 16.dp else 0.dp, label = "switch")
     Box(
-        Modifier
-            .width(38.dp).height(22.dp)
-            .clip(RoundedCornerShape(50))
+        Modifier.width(38.dp).height(22.dp).clip(RoundedCornerShape(50))
             .background(if (on) Tok.accent else Tok.bg2)
             .border(1.dp, Tok.line, RoundedCornerShape(50))
             .clickable(onClick = onToggle),
     ) {
         Box(
-            Modifier
-                .padding(start = 2.dp + x, top = 2.dp)
-                .size(16.dp).clip(CircleShape)
+            Modifier.padding(start = 2.dp + x, top = 2.dp).size(16.dp).clip(CircleShape)
                 .background(if (on) Tok.bg0 else Tok.inkMid),
         )
     }
