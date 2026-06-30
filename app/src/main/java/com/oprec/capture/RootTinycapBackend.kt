@@ -1,19 +1,19 @@
 package com.oprec.capture
 
 import android.content.Context
-import com.topjohnwu.superuser.CallbackList
-import com.topjohnwu.superuser.Shell
+import java.io.BufferedReader
 import java.io.File
+import java.io.InputStreamReader
 
 /**
- * Path A capture backend: runs the bundled (patched) `tinycap` as root against the
- * OP-XY's ALSA capture node (/dev/snd/pcmC<card>D0c).
+ * Path A capture backend via direct `su -c` (KernelSU). We deliberately avoid
+ * libsu's long-lived cached shell — it raced the KSU grant at startup and cached
+ * a NON-root shell, so detection ran unprivileged. Re-requesting su per call is
+ * robust: an allowlisted app is auto-granted each time, no cached-shell race.
  *
- * - MONITOR: `tinycap --meter` — streams live L/R peak levels (stderr "LV l r"),
- *   writes no file. Drives the meter when the device is connected but not recording.
- * - RECORD: `tinycap <wav>` — writes 00_raw.wav AND streams the same LV levels.
- * Stop = SIGINT (tinycap finalises the WAV). The streaming job runs on a dedicated
- * libsu shell so the main shell stays free for control commands (detect/stop).
+ * - MONITOR: `tinycap --meter` streams live L/R peak (stderr "LV l r"), no file.
+ * - RECORD: `tinycap <wav>` writes 00_raw.wav AND streams the same levels.
+ * Stop = SIGINT via pkill (tinycap finalises the WAV).
  */
 class RootTinycapBackend(private val context: Context) {
 
@@ -23,31 +23,25 @@ class RootTinycapBackend(private val context: Context) {
     @Volatile var mode: Mode = Mode.IDLE
         private set
 
-    // staged: app-private extract target (app can write). runBin: exec path under
-    // /data/local/tmp (shell_data_file label — root may exec it; app_data_file is denied).
     private val staged = File(context.filesDir, "tinycap")
     private val runBin = "/data/local/tmp/oprec_tinycap"
-    private var capShell: Shell? = null
+    @Volatile private var proc: Process? = null
 
-    init {
-        Shell.enableVerboseLogging = false
-        Shell.setDefaultBuilder(Shell.Builder.create().setTimeout(10))
+    /** Run a command as root, collect stdout lines. */
+    private fun su(cmd: String): List<String> = try {
+        val p = ProcessBuilder("su", "-c", cmd).redirectErrorStream(false).start()
+        val out = p.inputStream.bufferedReader().readLines()
+        p.waitFor()
+        out
+    } catch (e: Exception) {
+        emptyList()
     }
 
-    fun ensureBinary() {
-        if (!staged.exists() || staged.length() == 0L) {
-            context.assets.open("tinycap").use { input ->
-                staged.outputStream().use { input.copyTo(it) }
-            }
-        }
-        Shell.cmd("cp '${staged.absolutePath}' $runBin", "chmod 0755 $runBin").exec()
-    }
+    fun hasRoot(): Boolean = su("id").any { it.contains("uid=0") }
 
-    /** ALSA card index of the OP-XY / first USB-Audio card, or null if absent. */
+    /** ALSA card index of the OP-XY / first USB-Audio card, or null. */
     fun detectCard(): Int? {
-        val res = Shell.cmd("cat /proc/asound/cards").exec()
-        if (!res.isSuccess) return null
-        for (line in res.out) {
+        for (line in su("cat /proc/asound/cards")) {
             if (line.contains("USB-Audio") || line.contains("OP-XY") || line.contains("OPXY")) {
                 Regex("^\\s*(\\d+)\\s+\\[").find(line)?.let { return it.groupValues[1].toInt() }
             }
@@ -55,11 +49,19 @@ class RootTinycapBackend(private val context: Context) {
         return null
     }
 
+    private fun ensureBinary() {
+        if (!staged.exists() || staged.length() == 0L) {
+            context.assets.open("tinycap").use { input ->
+                staged.outputStream().use { input.copyTo(it) }
+            }
+        }
+        su("cp '${staged.absolutePath}' $runBin && chmod 0755 $runBin")
+    }
+
     fun startMonitor(card: Int) = launch(card, "--meter", Mode.MONITOR)
 
     fun startRecord(card: Int, wavPath: String) {
-        // root owns the file; ensure the dir exists
-        Shell.cmd("mkdir -p '${File(wavPath).parent}'").exec()
+        su("mkdir -p '${File(wavPath).parent}'")
         launch(card, "'$wavPath'", Mode.RECORD)
     }
 
@@ -68,28 +70,34 @@ class RootTinycapBackend(private val context: Context) {
         ensureBinary()
         mode = m
         val cmd = "$runBin $target -D $card -d 0 -c 2 -r 44100 -b 32 -p 512 -n 4"
-        val levels = object : CallbackList<String>() {
-            override fun onAddElement(line: String?) {
-                if (line == null || !line.startsWith("LV ")) return
-                val p = line.split(' ')
-                if (p.size >= 3) {
-                    val l = p[1].toFloatOrNull() ?: return
-                    val r = p[2].toFloatOrNull() ?: return
-                    onLevel?.invoke(l, r)
+        val p = ProcessBuilder("su", "-c", cmd).redirectErrorStream(false).start()
+        proc = p
+        Thread {
+            try {
+                val br = BufferedReader(InputStreamReader(p.errorStream))
+                var line: String?
+                while (br.readLine().also { line = it } != null) {
+                    val s = line ?: continue
+                    if (s.startsWith("LV ")) {
+                        val parts = s.split(' ')
+                        if (parts.size >= 3) {
+                            val l = parts[1].toFloatOrNull()
+                            val r = parts[2].toFloatOrNull()
+                            if (l != null && r != null) onLevel?.invoke(l, r)
+                        }
+                    }
                 }
+            } catch (_: Exception) {
             }
-        }
-        val sink = object : CallbackList<String>() { override fun onAddElement(line: String?) {} }
-        val sh = Shell.Builder.create().build()
-        capShell = sh
-        sh.newJob().add(cmd).to(sink, levels).submit { mode = Mode.IDLE }
+            mode = Mode.IDLE
+        }.start()
     }
 
-    /** SIGINT the running tinycap (clean WAV finalise) and tear down its shell. */
+    /** SIGINT the running tinycap (clean WAV finalise) and tear down the process. */
     fun stop() {
-        Shell.cmd("pkill -INT -f '$runBin'").exec()
-        capShell?.let { runCatching { it.close() } }
-        capShell = null
+        su("pkill -INT -f '$runBin'")
+        try { proc?.destroy() } catch (_: Exception) {}
+        proc = null
         mode = Mode.IDLE
     }
 }
