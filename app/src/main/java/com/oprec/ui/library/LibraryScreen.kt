@@ -98,9 +98,6 @@ fun LibraryScreen(
         }
     }
 
-    // stable index per take (creation order, oldest = 1)
-    val indexById = remember(takes) { takes.sortedBy { it.ms }.mapIndexed { i, t -> t.id to (i + 1) }.toMap() }
-
     val sorted = remember(takes, sort) {
         val base = when (sort) {
             "name A–Z", "name Z–A" -> takes.sortedBy { it.name.lowercase().ifBlank { "~" } }
@@ -138,7 +135,6 @@ fun LibraryScreen(
                     val isCurrent = pc.current?.id == t.id
                     TakeRow(
                         t = t,
-                        index = indexById[t.id] ?: 0,
                         isCurrent = isCurrent,
                         env = envs[t.id],
                         onTap = { if (isCurrent) pc.close() else pc.toggle(t, settings.path) },
@@ -176,7 +172,6 @@ fun LibraryScreen(
 @Composable
 private fun TakeRow(
     t: TakeFile,
-    index: Int,
     isCurrent: Boolean,
     env: FloatArray?,
     onTap: () -> Unit,
@@ -208,7 +203,7 @@ private fun TakeRow(
             }
         }
         Spacer(Modifier.width(10.dp))
-        Text("%03d".format(index), fontFamily = Dseg7, fontSize = 13.sp, color = Tok.inkLow, modifier = Modifier.width(34.dp))
+        Text(fmtDur(t.durSec), fontFamily = Dseg7, fontSize = 13.sp, color = Tok.inkLow, modifier = Modifier.width(42.dp))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f).clickable(onClick = onOpen)) {
             Text(
@@ -216,7 +211,7 @@ private fun TakeRow(
                 fontFamily = Grotesk, fontWeight = FontWeight.W500, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(3.dp))
-            MicroLabel("$date · $clock · ${fmtDur(t.durSec)} · ${"%.1f".format(t.sizeBytes / 1_048_576.0)} MB", color = Tok.inkLow, size = 10.sp, tracking = 0.1f)
+            MicroLabel("$date · $clock · ${"%.1f".format(t.sizeBytes / 1_048_576.0)} MB", color = Tok.inkLow, size = 10.sp, tracking = 0.1f)
         }
         Spacer(Modifier.width(8.dp))
         WaveThumb(env, t.ms, Modifier.width(64.dp).height(26.dp))

@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.oprec.capture.MasterEngine
 import com.oprec.capture.RootTinycapBackend
 import com.oprec.capture.TakesRepo
 import com.oprec.capture.WavUtil
@@ -100,8 +101,21 @@ class CaptureController(
         if (id != null) {
             if (name.isNotBlank()) scope.launch(Dispatchers.IO) { runCatching { TakesRepo.rename(settings.path, id, name) } }
             prewarm(id)
+            if (settings.auto) autoMaster(id)
         }
         takesVersion++
+    }
+
+    /** auto-master on stop: master to the Settings target/format (club-ish drive). */
+    private fun autoMaster(id: String) {
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                val raw = "${settings.path}/$id/00_raw.wav"
+                val a = MasterEngine.measure(raw)
+                val out = "${settings.path}/$id/05_master.${settings.format}"
+                MasterEngine.render(raw, out, MasterEngine.Params(settings.targetLufs, 2f, -1f, settings.format), a)
+            }
+        }
     }
 
     fun discard() {
