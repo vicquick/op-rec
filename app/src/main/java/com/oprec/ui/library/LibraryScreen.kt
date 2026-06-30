@@ -211,7 +211,13 @@ private fun TakeRow(
                 fontFamily = Grotesk, fontWeight = FontWeight.W500, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(3.dp))
-            MicroLabel("$date · $clock · ${"%.1f".format(t.sizeBytes / 1_048_576.0)} MB", color = Tok.inkLow, size = 10.sp, tracking = 0.1f)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                MicroLabel("$date · $clock · ${"%.1f".format(t.sizeBytes / 1_048_576.0)} MB", color = Tok.inkLow, size = 10.sp, tracking = 0.1f)
+                if (t.mastered) {
+                    Spacer(Modifier.width(6.dp))
+                    MicroLabel("· mastered", color = Tok.accent, size = 10.sp, tracking = 0.1f)
+                }
+            }
         }
         Spacer(Modifier.width(8.dp))
         WaveThumb(env, t.ms, Modifier.width(64.dp).height(26.dp))

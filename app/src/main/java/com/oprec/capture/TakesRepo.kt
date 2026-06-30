@@ -9,6 +9,7 @@ data class TakeFile(
     val sizeBytes: Long,
     val ms: Long,          // epoch millis parsed from id
     val durSec: Int,       // real duration from the WAV header byte_rate + size
+    val mastered: Boolean, // a 05_master.* exists
 )
 
 /** Root-backed view of the real recordings under a configurable directory. */
@@ -28,16 +29,18 @@ object TakesRepo {
             "for d in $dir/take_*; do w=\"\$d/00_raw.wav\"; [ -f \"\$w\" ] || continue; " +
                 "sz=\$(stat -c %s \"\$w\" 2>/dev/null); nm=\$(cat \"\$d/name.txt\" 2>/dev/null); " +
                 "hd=\$(dd if=\"\$w\" bs=44 count=1 2>/dev/null | base64); " +
-                "echo \"\$(basename \$d)|\$sz|\$hd|\$nm\"; done"
+                "m=0; ls \"\$d\"/05_master.* >/dev/null 2>&1 && m=1; " +
+                "echo \"\$(basename \$d)|\$sz|\$hd|\$m|\$nm\"; done"
         return su(cmd).mapNotNull { line ->
             val parts = line.split("|")
-            if (parts.size < 3) return@mapNotNull null
+            if (parts.size < 4) return@mapNotNull null
             val id = parts[0]
             val size = parts[1].toLongOrNull() ?: return@mapNotNull null
             val header = runCatching { Base64.decode(parts[2], Base64.DEFAULT) }.getOrNull() ?: ByteArray(0)
-            val name = if (parts.size >= 4) parts.drop(3).joinToString("|") else ""
+            val mastered = parts[3] == "1"
+            val name = if (parts.size >= 5) parts.drop(4).joinToString("|") else ""
             val ms = id.removePrefix("take_").toLongOrNull() ?: 0L
-            TakeFile(id, name.trim(), size, ms, WavUtil.durationSec(header, size))
+            TakeFile(id, name.trim(), size, ms, WavUtil.durationSec(header, size), mastered)
         }
     }
 

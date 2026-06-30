@@ -38,6 +38,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,6 +48,7 @@ import com.oprec.capture.WaveDb
 import com.oprec.ui.AppSettings
 import com.oprec.ui.MicroLabel
 import com.oprec.ui.PlaybackController
+import com.oprec.ui.Sharer
 import com.oprec.ui.theme.Dseg7
 import com.oprec.ui.theme.Grotesk
 import com.oprec.ui.theme.Tok
@@ -71,7 +73,9 @@ fun MasterScreen(
     onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val rawPath = "${settings.path}/${take.id}/00_raw.wav"
+    val context = LocalContext.current
+    val takeDir = "${settings.path}/${take.id}"
+    val rawPath = "$takeDir/00_raw.wav"
 
     var analysis by remember { mutableStateOf<MasterEngine.Analysis?>(null) }
     var measuring by remember { mutableStateOf(true) }
@@ -80,6 +84,7 @@ fun MasterScreen(
     var drive by remember { mutableFloatStateOf(3f) }
     var ceiling by remember { mutableFloatStateOf(-1f) }
     var format by remember { mutableStateOf(settings.format) }
+    var clean by remember { mutableStateOf(false) }
     var rendering by remember { mutableStateOf(false) }
     var renderMsg by remember { mutableStateOf<String?>(null) }
     var rendered by remember { mutableStateOf(false) }
@@ -115,6 +120,13 @@ fun MasterScreen(
             Column(Modifier.weight(1f)) {
                 Text(take.name.ifBlank { "untitled" }, color = Tok.inkHi, fontFamily = Grotesk, fontWeight = FontWeight.W600, fontSize = 18.sp)
                 MicroLabel("master · ${settings.rateLabel()} / ${settings.bitsLabel()}", color = Tok.inkLow, size = 10.sp, tracking = 0.12f, modifier = Modifier.padding(top = 3.dp))
+            }
+            if (rendered) {
+                Box(
+                    Modifier.clip(RoundedCornerShape(6.dp)).background(Tok.bg2).border(1.dp, Tok.line, RoundedCornerShape(6.dp))
+                        .clickable { scope.launch { Sharer.share(context, takeDir, format, take.name) } }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) { MicroLabel("share", color = Tok.accent, tracking = 0.12f) }
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Tok.line))
@@ -158,6 +170,14 @@ fun MasterScreen(
                     Seg("flac", format == "flac") { format = "flac" }
                 }
             }
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    MicroLabel("clean", color = Tok.inkMid, tracking = 0.14f)
+                    MicroLabel("de-pocket eq · for muffled mic", color = Tok.inkLow, size = 9.sp, tracking = 0.06f, modifier = Modifier.padding(top = 2.dp))
+                }
+                Toggle(clean) { clean = !clean }
+            }
             Spacer(Modifier.height(22.dp))
 
             // A/B
@@ -179,10 +199,9 @@ fun MasterScreen(
                     .clickable(enabled = !rendering) {
                         rendering = true; renderMsg = "rendering…"
                         scope.launch {
-                            val out = "${settings.path}/${take.id}/05_master.$format"
                             val ok = withContext(Dispatchers.IO) {
                                 runCatching {
-                                    MasterEngine.render(rawPath, out, MasterEngine.Params(target, drive, ceiling, format), analysis)
+                                    MasterEngine.render(rawPath, takeDir, MasterEngine.Params(target, drive, ceiling, format), analysis, settings.keep, clean)
                                 }.getOrDefault(false)
                             }
                             rendering = false; rendered = ok
@@ -317,5 +336,16 @@ private fun Ab(label: String, modifier: Modifier, enabled: Boolean = true, onCli
         contentAlignment = Alignment.Center,
     ) {
         MicroLabel(label, color = if (enabled) Tok.inkHi else Tok.inkLow, tracking = 0.12f)
+    }
+}
+
+@Composable
+private fun Toggle(on: Boolean, onToggle: () -> Unit) {
+    Box(
+        Modifier.width(38.dp).height(22.dp).clip(RoundedCornerShape(50))
+            .background(if (on) Tok.accent else Tok.bg2).border(1.dp, Tok.line, RoundedCornerShape(50))
+            .clickable(onClick = onToggle),
+    ) {
+        Box(Modifier.padding(start = if (on) 18.dp else 2.dp, top = 2.dp).size(16.dp).clip(CircleShape).background(if (on) Tok.bg0 else Tok.inkMid))
     }
 }

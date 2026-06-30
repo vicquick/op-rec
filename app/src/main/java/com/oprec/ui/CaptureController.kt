@@ -110,10 +110,9 @@ class CaptureController(
     private fun autoMaster(id: String) {
         scope.launch(Dispatchers.IO) {
             runCatching {
-                val raw = "${settings.path}/$id/00_raw.wav"
-                val a = MasterEngine.measure(raw)
-                val out = "${settings.path}/$id/05_master.${settings.format}"
-                MasterEngine.render(raw, out, MasterEngine.Params(settings.targetLufs, 2f, -1f, settings.format), a)
+                val dir = "${settings.path}/$id"
+                val a = MasterEngine.measure("$dir/00_raw.wav")
+                MasterEngine.render("$dir/00_raw.wav", dir, MasterEngine.Params(settings.targetLufs, 2f, -1f, settings.format), a, settings.keep, false)
             }
         }
     }
