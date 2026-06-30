@@ -67,9 +67,10 @@ object MasterEngine {
      * keep → also leaves 04_master.wav. clean → prepends the de-pocket stage.
      * Writes manifest.json. Returns success.
      */
-    fun render(rawPath: String, takeDir: String, p: Params, a: Analysis?, keep: Boolean, clean: Boolean): Boolean {
+    fun render(rawPath: String, takeDir: String, p: Params, a: Analysis?, keep: Boolean, clean: Boolean, trim: Pair<Float, Float>? = null): Boolean {
         val base = masterChain(p, a)
-        val chain = if (clean) "$DEPOCKET,$base" else base
+        var chain = if (clean) "$DEPOCKET,$base" else base
+        if (trim != null) chain = "atrim=start=${trim.first}:end=${trim.second},asetpts=PTS-STARTPTS,$chain"
         val mid = "$takeDir/04_master.wav"
         val out = "$takeDir/05_master.${p.format}"
         // 1) apply chain → 24-bit wav master

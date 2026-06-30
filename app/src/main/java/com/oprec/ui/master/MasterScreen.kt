@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +34,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,6 +64,7 @@ import com.oprec.ui.theme.Tok
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 import kotlin.math.max
 
 @Composable
@@ -85,6 +88,8 @@ fun MasterScreen(
     var ceiling by remember { mutableFloatStateOf(-1f) }
     var format by remember { mutableStateOf(settings.format) }
     var clean by remember { mutableStateOf(false) }
+    var trimStart by remember { mutableFloatStateOf(0f) }
+    var trimEnd by remember { mutableFloatStateOf(1f) }
     var rendering by remember { mutableStateOf(false) }
     var renderMsg by remember { mutableStateOf<String?>(null) }
     var rendered by remember { mutableStateOf(false) }
@@ -132,7 +137,13 @@ fun MasterScreen(
 
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
             Spacer(Modifier.height(16.dp))
-            WaveBig(env)
+            TrimWave(env, trimStart, trimEnd, { trimStart = it }, { trimEnd = it })
+            Spacer(Modifier.height(6.dp))
+            val trimmed = trimStart > 0.001f || trimEnd < 0.999f
+            MicroLabel(
+                if (trimmed) "trim · ${fmtSec((trimEnd - trimStart) * take.durSec)} of ${fmtSec(take.durSec.toFloat())}" else "trim · full · drag the handles",
+                color = if (trimmed) Tok.accent else Tok.inkLow, size = 10.sp, tracking = 0.1f,
+            )
             Spacer(Modifier.height(18.dp))
 
             // analysis card
@@ -199,10 +210,11 @@ fun MasterScreen(
                     .background(if (rendering) Tok.bg2 else Tok.accent)
                     .clickable(enabled = !rendering) {
                         rendering = true; renderMsg = "rendering…"
+                        val trim = if (trimStart > 0.001f || trimEnd < 0.999f) Pair(trimStart * take.durSec, trimEnd * take.durSec) else null
                         scope.launch {
                             val ok = withContext(Dispatchers.IO) {
                                 runCatching {
-                                    MasterEngine.render(rawPath, takeDir, MasterEngine.Params(target, drive, ceiling, format), analysis, settings.keep, clean)
+                                    MasterEngine.render(rawPath, takeDir, MasterEngine.Params(target, drive, ceiling, format), analysis, settings.keep, clean, trim)
                                 }.getOrDefault(false)
                             }
                             rendering = false; rendered = ok
@@ -281,18 +293,40 @@ private fun hints(a: MasterEngine.Analysis, target: Float): List<String> {
     return out
 }
 
+private fun fmtSec(s: Float): String = "%d:%02d".format(s.toInt() / 60, s.toInt() % 60)
+
+/** Waveform with two draggable trim handles; bars outside the kept region dim out. */
 @Composable
-private fun WaveBig(env: FloatArray?) {
-    Canvas(Modifier.fillMaxWidth().height(64.dp)) {
-        if (env == null || env.isEmpty()) {
+private fun TrimWave(env: FloatArray?, start: Float, end: Float, onStart: (Float) -> Unit, onEnd: (Float) -> Unit) {
+    val s by rememberUpdatedState(start)
+    val e by rememberUpdatedState(end)
+    Canvas(
+        Modifier.fillMaxWidth().height(64.dp).pointerInput(Unit) {
+            var active = -1
+            detectDragGestures(
+                onDragStart = { o -> val f = o.x / size.width; active = if (abs(f - s) <= abs(f - e)) 0 else 1 },
+                onDrag = { change, _ ->
+                    val f = (change.position.x / size.width).coerceIn(0f, 1f)
+                    if (active == 0) onStart(f.coerceIn(0f, e - 0.02f)) else onEnd(f.coerceIn(s + 0.02f, 1f))
+                },
+            )
+        },
+    ) {
+        if (env != null && env.isNotEmpty()) {
+            val n = env.size; val gap = 2f; val w = (size.width - gap * (n - 1)) / n
+            for (i in 0 until n) {
+                val cx = (i + 0.5f) / n
+                val h = max(0.03f, env[i]) * size.height
+                drawRect(if (cx in s..e) Tok.inkLow else Tok.bg3, topLeft = Offset(i * (w + gap), (size.height - h) / 2f), size = Size(w, h))
+            }
+        } else {
             drawRect(Tok.bg2, size = Size(size.width, 2f), topLeft = Offset(0f, size.height / 2f))
-            return@Canvas
         }
-        val n = env.size; val gap = 2f; val w = (size.width - gap * (n - 1)) / n
-        for (i in 0 until n) {
-            val h = max(0.03f, env[i]) * size.height
-            drawRect(Tok.inkLow, topLeft = Offset(i * (w + gap), (size.height - h) / 2f), size = Size(w, h))
-        }
+        val sx = s * size.width; val ex = e * size.width
+        drawRect(Tok.accent, topLeft = Offset(sx - 1.5f, 0f), size = Size(3f, size.height))
+        drawRect(Tok.accent, topLeft = Offset(ex - 1.5f, 0f), size = Size(3f, size.height))
+        drawRoundRect(Tok.accent, topLeft = Offset(sx - 5f, size.height / 2f - 9f), size = Size(10f, 18f), cornerRadius = CornerRadius(2f))
+        drawRoundRect(Tok.accent, topLeft = Offset(ex - 5f, size.height / 2f - 9f), size = Size(10f, 18f), cornerRadius = CornerRadius(2f))
     }
 }
 
