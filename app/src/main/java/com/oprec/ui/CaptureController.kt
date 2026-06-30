@@ -54,6 +54,8 @@ class CaptureController(
                 connected = c != null
                 cardIndex = c
                 engine.external = c != null
+                // device yanked mid-record → stop cleanly so the partial take gets keep/discard
+                if (recording && c == null) stopRecord()
                 withContext(Dispatchers.IO) { reconcileMonitor() }
                 delay(1500)
             }
