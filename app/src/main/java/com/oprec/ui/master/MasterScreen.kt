@@ -4,6 +4,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +23,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,6 +51,9 @@ import com.oprec.capture.TakeFile
 import com.oprec.capture.WaveDb
 import com.oprec.ui.AppSettings
 import com.oprec.ui.MicroLabel
+import com.oprec.ui.NameDialog
+import com.oprec.ui.Preset
+import com.oprec.ui.PresetStore
 import com.oprec.ui.PlaybackController
 import com.oprec.ui.Sharer
 import com.oprec.ui.theme.Dseg7
@@ -56,13 +63,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.max
-
-private data class Preset(val id: String, val lufs: Float, val drive: Float, val ceil: Float)
-private val PRESETS = listOf(
-    Preset("mellow", -16f, 0f, -1f),
-    Preset("club", -9f, 3f, -1f),
-    Preset("loud", -7f, 5f, -0.5f),
-)
 
 @Composable
 fun MasterScreen(
@@ -89,19 +89,18 @@ fun MasterScreen(
     var renderMsg by remember { mutableStateOf<String?>(null) }
     var rendered by remember { mutableStateOf(false) }
     val env = remember(take.id) { waveDb.get(take.id) }
+    val presetStore = remember { PresetStore(context) }
+    var savingPreset by remember { mutableStateOf(false) }
+    var deletePreset by remember { mutableStateOf<Preset?>(null) }
+    fun applyP(p: Preset) { preset = p.id; target = p.lufs; drive = p.drive; ceiling = p.ceil }
 
     LaunchedEffect(take.id) {
         measuring = true
         val a = withContext(Dispatchers.IO) { runCatching { MasterEngine.measure(rawPath) }.getOrNull() }
         analysis = a
         measuring = false
-        // auto pick a preset from loudness
-        val p = when {
-            a == null -> "club"
-            a.i > -9f -> "mellow"
-            else -> "club"
-        }
-        applyPreset(p) { tgt, dr, cl -> preset = p; target = tgt; drive = dr; ceiling = cl }
+        val pid = if (a != null && a.i > -9f) "mellow" else "club"
+        presetStore.find(pid)?.let { applyP(it) }
         rendered = withContext(Dispatchers.IO) { masterExists("${settings.path}/${take.id}/05_master.$format") }
     }
 
@@ -141,14 +140,16 @@ fun MasterScreen(
             Spacer(Modifier.height(18.dp))
 
             // presets
-            MicroLabel("preset", color = Tok.inkMid, tracking = 0.16f)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                MicroLabel("preset", color = Tok.inkMid, tracking = 0.16f)
+                MicroLabel("long-press custom to delete", color = Tok.inkLow, size = 9.sp, tracking = 0.06f)
+            }
             Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PRESETS.forEach { p ->
-                    Chip(p.id, p.id == preset) {
-                        applyPreset(p.id) { t, d, c -> preset = p.id; target = t; drive = d; ceiling = c }
-                    }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                presetStore.all.forEach { p ->
+                    PresetChip(p.name, p.id == preset, custom = !p.builtin, onApply = { applyP(p) }, onLong = { if (!p.builtin) deletePreset = p })
                 }
+                SaveChip { savingPreset = true }
             }
             Spacer(Modifier.height(20.dp))
 
@@ -219,11 +220,24 @@ fun MasterScreen(
             Spacer(Modifier.height(28.dp))
         }
     }
-}
 
-private inline fun applyPreset(id: String, set: (Float, Float, Float) -> Unit) {
-    val p = PRESETS.find { it.id == id } ?: return
-    set(p.lufs, p.drive, p.ceil)
+    if (savingPreset) {
+        NameDialog(
+            title = "save preset", initial = "",
+            onConfirm = { name -> applyP(presetStore.add(name, target, drive, ceiling)); savingPreset = false },
+            onDismiss = { savingPreset = false },
+        )
+    }
+    deletePreset?.let { p ->
+        AlertDialog(
+            onDismissRequest = { deletePreset = null },
+            title = { Text("delete preset", fontFamily = Grotesk) },
+            text = { Text("delete '${p.name}'?", color = Tok.inkMid, fontFamily = Grotesk) },
+            confirmButton = { TextButton(onClick = { presetStore.delete(p.id); if (preset == p.id) preset = "custom"; deletePreset = null }) { Text("delete", color = Tok.clip) } },
+            dismissButton = { TextButton(onClick = { deletePreset = null }) { Text("cancel") } },
+            containerColor = Tok.bg1,
+        )
+    }
 }
 
 private fun masterExists(path: String): Boolean = try {
@@ -282,14 +296,25 @@ private fun WaveBig(env: FloatArray?) {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun PresetChip(label: String, selected: Boolean, custom: Boolean, onApply: () -> Unit, onLong: () -> Unit) {
     Box(
         Modifier.clip(RoundedCornerShape(50)).background(if (selected) Tok.accent else Tok.bg2)
-            .border(1.dp, if (selected) Tok.accent else Tok.line, RoundedCornerShape(50))
-            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+            .border(1.dp, if (selected) Tok.accent else if (custom) Tok.accentDim else Tok.line, RoundedCornerShape(50))
+            .combinedClickable(onClick = onApply, onLongClick = onLong).padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
         MicroLabel(label, color = if (selected) Tok.bg0 else Tok.inkMid, tracking = 0.1f)
+    }
+}
+
+@Composable
+private fun SaveChip(onClick: () -> Unit) {
+    Box(
+        Modifier.clip(RoundedCornerShape(50)).background(Tok.bg2).border(1.dp, Tok.line, RoundedCornerShape(50))
+            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+    ) {
+        MicroLabel("+ save", color = Tok.inkHi, tracking = 0.1f)
     }
 }
 
