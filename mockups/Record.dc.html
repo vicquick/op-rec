@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet data-dc-atomics>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/dseg@0.46.0/css/dseg.css" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:#c4c1bb;font-family:'Hanken Grotesk',system-ui,sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+[data-scroll]{scrollbar-width:none;-ms-overflow-style:none;min-height:0}
+[data-scroll]::-webkit-scrollbar{width:0;height:0;display:none}
+@keyframes recpulse{0%,100%{opacity:1}50%{opacity:.30}}
+@keyframes fadeup{from{transform:translateY(9px)}to{transform:translateY(0)}}
+@keyframes sheetup{from{transform:translateY(100%)}to{transform:translateY(0)}}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion: reduce){*{animation:none!important}}
+</style>
+</helmet>
+<div ref="{{ rootRef }}" style="min-height:100vh;width:100%;display:flex;align-items:center;justify-content:center;padding:36px 24px;--bg-0:#121213;--bg-1:#1A1A1C;--bg-2:#232327;--bg-3:#2D2D32;--line:#38383F;--ink-hi:#ECEAE4;--ink-mid:#9C9A91;--ink-low:#66645D;--accent:#FF7A1A;--accent-press:#E06410;--accent-dim:#5A3216;--ok:#43C06B;--warn:#F5B73D;--clip:#FF3340;">
+
+  <div style="position:relative;width:418px;height:872px;background:#0a0a0b;border:1px solid #2a2a2e;border-radius:46px;padding:14px;box-shadow:0 26px 70px rgba(0,0,0,.32),inset 0 0 0 1px rgba(255,255,255,.02);flex:none;">
+    <div style="width:100%;height:100%;background:var(--bg-0);border-radius:32px;overflow:hidden;position:relative;">
+      <div style="position:absolute;inset:0;display:flex;flex-direction:column;">
+
+        <!-- ========== SCREEN STACK ========== -->
+        <div style="flex:1;position:relative;overflow:hidden;">
+
+          <!-- ===== RECORD ===== -->
+          <div data-screen="record" style="position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:26px 22px 20px;">
+            <div data-stagger style="display:flex;justify-content:center;animation:fadeup 220ms cubic-bezier(.165,.84,.44,1) 60ms both;">
+              <button data-el="chip" onClick="{{ toggleDevice }}" style="display:inline-flex;align-items:center;white-space:nowrap;background:var(--bg-2);border:1px solid var(--line);border-radius:999px;padding:9px 15px 9px 13px;cursor:pointer;font-family:inherit;outline:none;">
+                <sc-if value="{{ connected }}" hint-placeholder-val="{{ true }}">
+                  <span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);margin-right:10px;"></span>
+                  <span style="font-size:11px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-hi);">OP-XY&nbsp;·&nbsp;S32&nbsp;·&nbsp;44.1K</span>
+                </sc-if>
+                <sc-if value="{{ notConnected }}" hint-placeholder-val="{{ false }}">
+                  <span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--ink-low);margin-right:10px;"></span>
+                  <span style="font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-mid);">no device</span>
+                </sc-if>
+              </button>
+            </div>
+
+            <div style="display:flex;flex-direction:column;">
+              <div data-stagger style="animation:fadeup 220ms cubic-bezier(.165,.84,.44,1) 100ms both;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;">
+                  <span style="font-size:11px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-mid);">INPUT</span>
+                  <button data-el="clip" onClick="{{ onClearClip }}" style="font-family:inherit;font-size:11px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;padding:4px 10px;border-radius:5px;background:var(--bg-2);border:1px solid var(--line);color:var(--ink-low);cursor:pointer;outline:none;">CLIP</button>
+                </div>
+                <div style="display:flex;align-items:center;gap:13px;margin-bottom:8px;">
+                  <span style="width:11px;font-size:11px;font-weight:600;letter-spacing:.06em;color:var(--ink-mid);text-align:center;">L</span>
+                  <div data-el="ladderL" style="flex:1;display:flex;gap:3px;height:22px;"></div>
+                </div>
+                <div style="display:flex;align-items:center;gap:13px;">
+                  <span style="width:11px;font-size:11px;font-weight:600;letter-spacing:.06em;color:var(--ink-mid);text-align:center;">R</span>
+                  <div data-el="ladderR" style="flex:1;display:flex;gap:3px;height:22px;"></div>
+                </div>
+                <div data-el="ticks" style="padding-left:24px;margin-top:7px;">
+                  <div style="position:relative;height:13px;">
+                    <span style="position:absolute;left:0;transform:translateX(0);font-size:9px;font-weight:600;letter-spacing:.04em;color:var(--ink-low);">-48</span>
+                    <span style="position:absolute;left:50%;transform:translateX(-50%);font-size:9px;font-weight:600;letter-spacing:.04em;color:var(--ink-low);">-24</span>
+                    <span style="position:absolute;left:75%;transform:translateX(-50%);font-size:9px;font-weight:600;letter-spacing:.04em;color:var(--ink-low);">-12</span>
+                    <span style="position:absolute;left:87.5%;transform:translateX(-50%);font-size:9px;font-weight:600;letter-spacing:.04em;color:var(--ink-low);">-6</span>
+                    <span style="position:absolute;left:100%;transform:translateX(-100%);font-size:9px;font-weight:600;letter-spacing:.04em;color:var(--ink-low);">0</span>
+                  </div>
+                </div>
+              </div>
+              <div data-stagger style="display:flex;flex-direction:column;align-items:center;margin-top:26px;animation:fadeup 220ms cubic-bezier(.165,.84,.44,1) 140ms both;">
+                <span style="font-size:11px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-low);margin-bottom:10px;">peak&nbsp;·&nbsp;dbfs</span>
+                <div style="display:flex;align-items:flex-end;gap:9px;">
+                  <span data-el="db" style="font-family:'DSEG14 Classic',ui-monospace,monospace;font-size:44px;line-height:.9;color:var(--ink-hi);font-weight:400;">--.-</span>
+                  <span style="font-size:12px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-mid);padding-bottom:5px;">dB</span>
+                </div>
+              </div>
+            </div>
+
+            <div data-stagger style="display:flex;flex-direction:column;align-items:center;gap:16px;animation:fadeup 220ms cubic-bezier(.165,.84,.44,1) 180ms both;">
+              <div style="height:46px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px;">
+                <sc-if value="{{ recording }}" hint-placeholder-val="{{ false }}">
+                  <span data-el="timer" style="font-family:'DSEG7 Classic',ui-monospace,monospace;font-size:24px;line-height:1;color:var(--ink-hi);font-weight:400;letter-spacing:.02em;">00:00</span>
+                  <span data-el="mb" style="font-size:11px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-mid);">0.0 MB&nbsp;·&nbsp;44.1K / S32</span>
+                </sc-if>
+              </div>
+              <button data-el="recBtn" onClick="{{ onRecord }}" style="position:relative;width:112px;height:112px;border-radius:50%;background:var(--bg-2);border:none;padding:0;cursor:pointer;outline:none;flex:none;">
+                <div data-el="ring" style="position:absolute;inset:0;border:2px solid var(--line);border-radius:50%;"></div>
+                <sc-if value="{{ recording }}" hint-placeholder-val="{{ false }}">
+                  <div style="position:absolute;top:50%;left:50%;width:26px;height:26px;margin:-13px 0 0 -13px;background:var(--ink-hi);border-radius:3px;"></div>
+                </sc-if>
+              </button>
+              <span data-el="recLabel" style="font-size:11px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-mid);">REC</span>
+            </div>
+          </div>
+
+          <!-- ===== LIBRARY ===== -->
+          <div data-screen="library" data-scroll style="position:absolute;inset:0;display:none;flex-direction:column;overflow:hidden;">
+            <div style="padding:26px 22px 16px;border-bottom:1px solid var(--line);">
+              <div style="display:flex;align-items:flex-end;justify-content:space-between;">
+                <div>
+                  <div style="font-size:22px;font-weight:600;letter-spacing:-.01em;color:var(--ink-hi);line-height:1;">takes</div>
+                  <div style="font-size:11px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-mid);margin-top:8px;">{{ libCount }} takes&nbsp;·&nbsp;2.4 GB</div>
+                </div>
+                <span style="font-size:11px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-low);">date ▾</span>
+              </div>
+            </div>
+            <div data-scroll style="flex:1;overflow-y:auto;padding:0 22px;">
+              <sc-for list="{{ takeRows }}" as="t" hint-placeholder-count="7">
+                <div data-take="{{ t.id }}" onClick="{{ openTake }}" style="display:flex;align-items:center;gap:10px;padding:13px 0;border-bottom:1px solid var(--line);cursor:pointer;">
+                  <button data-play="{{ t.phId }}" data-dur="{{ t.sec }}" onClick="{{ togglePlay }}" style="flex:none;width:30px;height:30px;border-radius:50%;background:var(--bg-2);border:1px solid var(--line);cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;outline:none;">
+                    <span style="display:block;width:0;height:0;border-style:solid;border-width:5px 0 5px 8px;border-color:transparent transparent transparent var(--ink-mid);margin-left:2px;"></span>
+                  </button>
+                  <div style="width:30px;flex:none;font-family:'DSEG7 Classic',ui-monospace,monospace;font-size:13px;color:var(--ink-low);letter-spacing:.02em;">{{ t.idStr }}</div>
+                  <div style="width:74px;flex:none;overflow:hidden;">
+                    <div style="font-size:14px;font-weight:500;color:var(--ink-hi);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ t.name }}</div>
+                    <div style="font-size:10px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-low);margin-top:3px;">{{ t.date }}</div>
+                  </div>
+                  <div data-wave="{{ t.seed }}" style="flex:1;height:30px;position:relative;">
+                    <div data-playhead="{{ t.phId }}" style="position:absolute;top:-2px;bottom:-2px;left:0;width:1px;background:var(--accent);opacity:0;"></div>
+                  </div>
+                  <div style="flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:4px;width:54px;">
+                    <span style="font-family:'DSEG7 Classic',ui-monospace,monospace;font-size:12px;color:var(--ink-mid);">{{ t.dur }}</span>
+                    <span style="font-size:9px;font-weight:600;letter-spacing:.06em;padding:2px 5px;border-radius:3px;border:1px solid {{ t.badgeLine }};color:{{ t.badgeInk }};white-space:nowrap;">{{ t.lufsStr }}</span>
+                  </div>
+                  <button data-take="{{ t.id }}" onClick="{{ openSheet }}" style="flex:none;width:20px;height:30px;background:none;border:none;cursor:pointer;color:var(--ink-low);font-size:17px;line-height:1;padding:0;outline:none;">⋯</button>
+                </div>
+              </sc-for>
+              <div style="padding:18px 0 22px;font-size:10px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-low);text-align:center;">/sdcard/OP-Rec&nbsp;·&nbsp;non-destructive</div>
+            </div>
+          </div>
+
+          <!-- ===== MASTER / DETAIL ===== -->
+          <div data-screen="master" data-scroll style="position:absolute;inset:0;display:none;flex-direction:column;overflow:hidden;">
+            <div style="padding:22px 22px 14px;border-bottom:1px solid var(--line);">
+              <div style="display:flex;align-items:center;gap:12px;">
+                <button onClick="{{ goLibrary }}" style="flex:none;width:30px;height:30px;border-radius:6px;background:var(--bg-2);border:1px solid var(--line);cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;outline:none;">
+                  <span style="display:block;width:8px;height:8px;border-left:1.5px solid var(--ink-mid);border-bottom:1.5px solid var(--ink-mid);transform:rotate(45deg);margin-left:3px;"></span>
+                </button>
+                <div style="flex:1;">
+                  <div style="display:flex;align-items:baseline;gap:9px;">
+                    <span style="font-family:'DSEG7 Classic',ui-monospace,monospace;font-size:13px;color:var(--ink-low);">{{ sel.idStr }}</span>
+                    <span style="font-size:18px;font-weight:600;color:var(--ink-hi);">{{ sel.name }}</span>
+                  </div>
+                  <div style="font-size:10px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-low);margin-top:3px;">{{ sel.date }}&nbsp;·&nbsp;S32 / 44.1K</div>
+                </div>
+              </div>
+            </div>
+
+            <div data-scroll style="flex:1;overflow-y:auto;">
+              <!-- waveform + transport -->
+              <div style="padding:18px 22px 16px;border-bottom:1px solid var(--line);">
+                <div data-wave-master style="height:74px;position:relative;width:100%;">
+                  <div data-playhead="master" style="position:absolute;top:-3px;bottom:-3px;left:0;width:1.5px;background:var(--accent);opacity:0;"></div>
+                </div>
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-top:14px;">
+                  <div style="display:flex;align-items:center;gap:14px;">
+                    <button data-play="master" data-dur="{{ sel.sec }}" onClick="{{ togglePlay }}" style="flex:none;width:42px;height:42px;border-radius:50%;background:var(--bg-2);border:1px solid var(--line);cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;outline:none;">
+                      <span data-play-ico style="display:block;width:0;height:0;border-style:solid;border-width:7px 0 7px 11px;border-color:transparent transparent transparent var(--ink-hi);margin-left:3px;"></span>
+                    </button>
+                    <span data-master-time style="font-family:'DSEG7 Classic',ui-monospace,monospace;font-size:14px;color:var(--ink-mid);">0:00&nbsp;/&nbsp;{{ sel.dur }}</span>
+                  </div>
+                  <div style="display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;">
+                    <button data-ab="raw" onClick="{{ setAb }}" style="font-family:inherit;font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;padding:8px 12px;background:{{ abRawBg }};color:{{ abRawInk }};border:none;cursor:pointer;outline:none;">raw</button>
+                    <button data-ab="master" onClick="{{ setAb }}" style="font-family:inherit;font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;padding:8px 12px;background:{{ abMasBg }};color:{{ abMasInk }};border:none;cursor:pointer;outline:none;border-left:1px solid var(--line);">master</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- in / out ledger -->
+              <div style="display:flex;border-bottom:1px solid var(--line);">
+                <div style="flex:1;padding:14px 22px;border-right:1px solid var(--line);">
+                  <div style="font-size:10px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-low);margin-bottom:7px;">in&nbsp;·&nbsp;measured</div>
+                  <div style="font-family:'DSEG7 Classic',ui-monospace,monospace;font-size:17px;color:var(--ink-mid);">{{ sel.inLStr }}</div>
+                  <div style="font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-low);margin-top:4px;">LUFS&nbsp;·&nbsp;{{ sel.inTStr }} dBTP</div>
+                </div>
+                <div style="flex:1;padding:14px 22px;">
+                  <div style="font-size:10px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-low);margin-bottom:7px;">out&nbsp;·&nbsp;target</div>
+                  <div style="font-family:'DSEG7 Classic',ui-monospace,monospace;font-size:17px;color:var(--accent);">{{ outLStr }}</div>
+                  <div style="font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-mid);margin-top:4px;">LUFS&nbsp;·&nbsp;{{ outTStr }} dBTP</div>
+                </div>
+              </div>
+
+              <!-- presets -->
+              <div style="padding:16px 22px;border-bottom:1px solid var(--line);">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:11px;">
+                  <span style="font-size:11px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-mid);">preset</span>
+                  <button onClick="{{ goPresets }}" style="font-family:inherit;font-size:11px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-low);background:none;border:none;cursor:pointer;padding:0;outline:none;">manage ›</button>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <sc-for list="{{ presetChips }}" as="p" hint-placeholder-count="3">
+                    <button data-preset="{{ p.id }}" onClick="{{ applyPreset }}" style="font-family:inherit;font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;padding:7px 13px;border-radius:999px;cursor:pointer;outline:none;background:{{ p.bg }};color:{{ p.ink }};border:1px solid {{ p.line }};">{{ p.name }}</button>
+                  </sc-for>
+                </div>
+              </div>
+
+              <!-- chain modules -->
+              <div style="padding:16px 22px 18px;">
+                <div style="font-size:10px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-low);margin-bottom:12px;">chain&nbsp;·&nbsp;non-destructive</div>
+
+                <!-- TRIM (collapses when off) -->
+                <div style="background:var(--bg-1);border:1px solid var(--line);border-radius:6px;margin-bottom:9px;overflow:hidden;">
+                  <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 14px;">
+                    <div style="display:flex;align-items:baseline;gap:9px;"><span style="font-size:12px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:{{ trimInk }};">trim</span><span style="font-size:10px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-low);">top / tail</span></div>
+                    <button data-module="trim" onClick="{{ toggleModule }}" style="flex:none;width:38px;height:22px;border-radius:999px;border:1px solid var(--line);background:{{ trimTrack }};position:relative;cursor:pointer;padding:0;outline:none;transition:background 140ms;"><span style="position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:{{ trimThumb }};transform:translateX({{ trimX }});transition:transform 140ms cubic-bezier(.165,.84,.44,1);"></span></button>
+                  </div>
+                </div>
+
+                <!-- CLEAN -->
+                <div style="background:var(--bg-1);border:1px solid var(--line);border-radius:6px;margin-bottom:9px;overflow:hidden;">
+                  <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 14px;">
+                    <div style="display:flex;align-items:baseline;gap:9px;"><span style="font-size:12px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:{{ cleanInk }};">clean</span><span style="font-size:10px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-low);">de-pocket</span></div>
+                    <button data-module="clean" onClick="{{ toggleModule }}" style="flex:none;width:38px;height:22px;border-radius:999px;border:1px solid var(--line);background:{{ cleanTrack }};position:relative;cursor:pointer;padding:0;outline:none;transition:background 140ms;"><span style="position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:{{ cleanThumb }};transform:translateX({{ cleanX }});transition:transform 140ms cubic-bezier(.165,.84,.44,1);"></span></button>
+                  </div>
+                </div>
+
+                <!-- NORMALIZE -->
+                <div style="background:var(--bg-1);border:1px solid var(--line);border-radius:6px;margin-bottom:9px;overflow:hidden;">
+                  <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 14px;">
+                    <div style="display:flex;align-items:baseline;gap:9px;"><span style="font-size:12px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:{{ normInk }};">normalize</span><span style="font-size:10px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-low);">loudnorm 2-pass</span></div>
+                    <button data-module="normalize" onClick="{{ toggleModule }}" style="flex:none;width:38px;height:22px;border-radius:999px;border:1px solid var(--line);background:{{ normTrack }};position:relative;cursor:pointer;padding:0;outline:none;transition:background 140ms;"><span style="position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:{{ normThumb }};transform:translateX({{ normX }});transition:transform 140ms cubic-bezier(.165,.84,.44,1);"></span></button>
+                  </div>
+                  <sc-if value="{{ chain.normalize }}" hint-placeholder-val="{{ true }}">
+                    <div style="padding:4px 14px 16px;">
+                      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;"><span style="font-size:10px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-mid);">target lufs</span><span style="font-family:'DSEG7 Classic',ui-monospace,monospace;font-size:15px;color:var(--ink-hi);">{{ lufsVal }}</span></div>
+                      <div data-slider="lufs" onPointerDown="{{ sliderDown }}" style="position:relative;height:26px;cursor:pointer;touch-action:none;">
+                        <div style="position:absolute;top:50%;left:0;right:0;height:4px;margin-top:-2px;background:var(--bg-3);border-radius:2px;"></div>
+                        <div style="position:absolute;top:50%;left:0;height:4px;margin-top:-2px;width:{{ lufsPct }};background:var(--ink-mid);border-radius:2px;"></div>
+                        <div style="position:absolute;top:50%;left:{{ lufsPct }};margin-top:-9px;margin-left:-11px;width:22px;height:18px;background:var(--bg-2);border:1px solid var(--ink-mid);border-radius:3px;"></div>
+                      </div>
+                      <div style="display:flex;justify-content:space-between;margin-top:2px;"><span style="font-size:9px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-low);">mellow -16</span><span style="font-size:9px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-low);">loud -6</span></div>
+                    </div>
+                  </sc-if>
+                </div>
+
+                <!-- PUNCH -->
+                <div style="background:var(--bg-1);border:1px solid var(--line);border-radius:6px;margin-bottom:9px;overflow:hidden;">
+                  <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 14px;">
+                    <div style="display:flex;align-items:baseline;gap:9px;"><span style="font-size:12px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:{{ punchInk }};">punch</span><span style="font-size:10px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-low);">drive + limiter</span></div>
+                    <button data-module="punch" onClick="{{ toggleModule }}" style="flex:none;width:38px;height:22px;border-radius:999px;border:1px solid var(--line);background:{{ punchTrack }};position:relative;cursor:pointer;padding:0;outline:none;transition:background 140ms;"><span style="position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:{{ punchThumb }};transform:translateX({{ punchX }});transition:transform 140ms cubic-bezier(.165,.84,.44,1);"></span></button>
+                  </div>
+                  <sc-if value="{{ chain.punch }}" hint-placeholder-val="{{ true }}">
+                    <div style="padding:4px 14px 16px;display:flex;align-items:center;gap:18px;">
+                      <div style="flex:none;display:flex;flex-direction:column;align-items:center;gap:8px;">
+                        <div data-knob="drive" onPointerDown="{{ knobDown }}" style="width:54px;height:54px;border-radius:50%;background:var(--bg-2);border:1px solid var(--line);position:relative;cursor:ns-resize;touch-action:none;">
+                          <div style="position:absolute;top:50%;left:50%;width:2px;height:20px;margin:-20px 0 0 -1px;transform-origin:bottom center;transform:rotate({{ driveDeg }});background:var(--accent);border-radius:1px;"></div>
+                          <div style="position:absolute;top:50%;left:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:var(--ink-low);"></div>
+                        </div>
+                        <span style="font-size:9px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-mid);">drive {{ driveVal }}</span>
+                      </div>
+                      <div style="flex:1;">
+                        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;"><span style="font-size:10px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-mid);">ceiling dbtp</span><span style="font-family:'DSEG7 Classic',ui-monospace,monospace;font-size:15px;color:var(--ink-hi);">{{ ceilVal }}</span></div>
+                        <div data-slider="ceil" onPointerDown="{{ sliderDown }}" style="position:relative;height:26px;cursor:pointer;touch-action:none;">
+                          <div style="position:absolute;top:50%;left:0;right:0;height:4px;margin-top:-2px;background:var(--bg-3);border-radius:2px;"></div>
+                          <div style="position:absolute;top:50%;left:0;height:4px;margin-top:-2px;width:{{ ceilPct }};background:var(--ink-mid);border-radius:2px;"></div>
+                          <div style="position:absolute;top:50%;left:{{ ceilPct }};margin-top:-9px;margin-left:-11px;width:22px;height:18px;background:var(--bg-2);border:1px solid var(--ink-mid);border-radius:3px;"></div>
+                        </div>
+                      </div>
+                    </div>
+                  </sc-if>
+                </div>
+
+                <!-- EXPORT -->
+                <div style="background:var(--bg-1);border:1px solid var(--line);border-radius:6px;overflow:hidden;">
+                  <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 14px;">
+                    <div style="display:flex;align-items:baseline;gap:9px;"><span style="font-size:12px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-hi);">export</span><span style="font-size:10px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-low);">deliverable</span></div>
+                    <div style="display:flex;border:1px solid var(--line);border-radius:5px;overflow:hidden;">
+                      <button data-fmt="mp3" onClick="{{ setFormat }}" style="font-family:inherit;font-size:10px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;padding:6px 10px;background:{{ mp3Bg }};color:{{ mp3Ink }};border:none;cursor:pointer;outline:none;">mp3 320</button>
+                      <button data-fmt="flac" onClick="{{ setFormat }}" style="font-family:inherit;font-size:10px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;padding:6px 10px;background:{{ flacBg }};color:{{ flacInk }};border:none;cursor:pointer;outline:none;border-left:1px solid var(--line);">flac</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- render bar (sticky bottom) -->
+            <div style="padding:14px 22px;border-top:1px solid var(--line);background:var(--bg-0);">
+              <div data-render-prog style="height:0;overflow:hidden;transition:none;margin-bottom:0;">
+                <div style="height:4px;background:var(--bg-3);border-radius:2px;overflow:hidden;"><div data-render-bar style="height:100%;width:0;background:var(--accent);"></div></div>
+                <div data-render-label style="font-size:10px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-mid);margin-top:8px;text-align:center;">rendering chain…</div>
+              </div>
+              <div style="display:flex;gap:10px;">
+                <button onClick="{{ onAB }}" style="flex:none;font-family:inherit;font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;padding:0 18px;height:46px;background:var(--bg-2);border:1px solid var(--line);color:var(--ink-mid);border-radius:6px;cursor:pointer;outline:none;">a/b</button>
+                <button data-el="renderBtn" onClick="{{ onRender }}" style="flex:1;font-family:inherit;font-size:13px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;height:46px;background:var(--accent);border:none;color:var(--bg-0);border-radius:6px;cursor:pointer;outline:none;">render master</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- ===== PRESETS ===== -->
+          <div data-screen="presets" data-scroll style="position:absolute;inset:0;display:none;flex-direction:column;overflow:hidden;">
+            <div style="padding:22px 22px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;">
+              <button onClick="{{ goMaster }}" style="flex:none;width:30px;height:30px;border-radius:6px;background:var(--bg-2);border:1px solid var(--line);cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;outline:none;">
+                <span style="display:block;width:8px;height:8px;border-left:1.5px solid var(--ink-mid);border-bottom:1.5px solid var(--ink-mid);transform:rotate(45deg);margin-left:3px;"></span>
+              </button>
+              <div style="font-size:18px;font-weight:600;color:var(--ink-hi);">presets</div>
+            </div>
+            <div data-scroll style="flex:1;overflow-y:auto;padding:8px 22px 0;">
+              <sc-for list="{{ presetRows }}" as="p" hint-placeholder-count="3">
+                <div style="display:flex;align-items:center;gap:12px;padding:15px 0;border-bottom:1px solid var(--line);">
+                  <button data-preset="{{ p.id }}" onClick="{{ applyPreset }}" style="flex:1;text-align:left;background:none;border:none;cursor:pointer;padding:0;outline:none;">
+                    <div style="display:flex;align-items:center;gap:9px;"><span style="width:7px;height:7px;border-radius:50%;background:{{ p.dot }};"></span><span style="font-size:15px;font-weight:600;color:var(--ink-hi);">{{ p.name }}</span><span style="font-size:9px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-low);">{{ p.tag }}</span></div>
+                    <div style="font-family:'DSEG7 Classic',ui-monospace,monospace;font-size:12px;color:var(--ink-mid);margin-top:7px;letter-spacing:.02em;">{{ p.summary }}</div>
+                  </button>
+                  <button data-preset="{{ p.id }}" onClick="{{ deletePreset }}" style="flex:none;width:30px;height:30px;border-radius:6px;background:none;border:1px solid {{ p.delLine }};cursor:{{ p.delCursor }};display:flex;align-items:center;justify-content:center;padding:0;outline:none;opacity:{{ p.delOpacity }};">
+                    <span style="font-size:15px;line-height:1;color:var(--ink-mid);">×</span>
+                  </button>
+                </div>
+              </sc-for>
+              <button onClick="{{ addPreset }}" style="width:100%;margin-top:16px;font-family:inherit;font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;height:46px;background:var(--bg-2);border:1px solid var(--line);color:var(--ink-hi);border-radius:6px;cursor:pointer;outline:none;">+ save current chain</button>
+              <div style="padding:14px 0 22px;font-size:10px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-low);text-align:center;">captures target · drive · ceiling</div>
+            </div>
+          </div>
+
+          <!-- ===== SETTINGS ===== -->
+          <div data-screen="settings" data-scroll style="position:absolute;inset:0;display:none;flex-direction:column;overflow:hidden;">
+            <div style="padding:26px 22px 16px;border-bottom:1px solid var(--line);">
+              <div style="font-size:22px;font-weight:600;letter-spacing:-.01em;color:var(--ink-hi);line-height:1;">settings</div>
+            </div>
+            <div data-scroll style="flex:1;overflow-y:auto;padding:0 22px;">
+              <div style="padding:18px 0 8px;font-size:10px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-low);">capture</div>
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 0;border-bottom:1px solid var(--line);"><span style="font-size:14px;color:var(--ink-hi);">sample rate</span><span style="font-family:'DSEG7 Classic',ui-monospace,monospace;font-size:13px;color:var(--ink-mid);">44.1K</span></div>
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 0;border-bottom:1px solid var(--line);"><span style="font-size:14px;color:var(--ink-hi);">bit depth</span><span style="font-family:'DSEG7 Classic',ui-monospace,monospace;font-size:13px;color:var(--ink-mid);">S32</span></div>
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 0;border-bottom:1px solid var(--line);"><span style="font-size:14px;color:var(--ink-hi);">backend</span><span style="font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-mid);">root · alsa</span></div>
+
+              <div style="padding:22px 0 8px;font-size:10px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-low);">master defaults</div>
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 0;border-bottom:1px solid var(--line);"><span style="font-size:14px;color:var(--ink-hi);">target loudness</span><span style="font-family:'DSEG7 Classic',ui-monospace,monospace;font-size:13px;color:var(--ink-mid);">-9.0 LUFS</span></div>
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 0;border-bottom:1px solid var(--line);"><span style="font-size:14px;color:var(--ink-hi);">keep intermediates</span>
+                <button data-set="keep" onClick="{{ toggleSetting }}" style="flex:none;width:38px;height:22px;border-radius:999px;border:1px solid var(--line);background:{{ keepTrack }};position:relative;cursor:pointer;padding:0;outline:none;transition:background 140ms;"><span style="position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:{{ keepThumb }};transform:translateX({{ keepX }});transition:transform 140ms cubic-bezier(.165,.84,.44,1);"></span></button>
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 0;border-bottom:1px solid var(--line);"><span style="font-size:14px;color:var(--ink-hi);">auto-master on stop</span>
+                <button data-set="auto" onClick="{{ toggleSetting }}" style="flex:none;width:38px;height:22px;border-radius:999px;border:1px solid var(--line);background:{{ autoTrack }};position:relative;cursor:pointer;padding:0;outline:none;transition:background 140ms;"><span style="position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:{{ autoThumb }};transform:translateX({{ autoX }});transition:transform 140ms cubic-bezier(.165,.84,.44,1);"></span></button>
+              </div>
+
+              <div style="padding:22px 0 8px;font-size:10px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-low);">storage</div>
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 0;border-bottom:1px solid var(--line);"><span style="font-size:14px;color:var(--ink-hi);">path</span><span style="font-size:12px;color:var(--ink-mid);">/sdcard/OP-Rec</span></div>
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 0;border-bottom:1px solid var(--line);"><span style="font-size:14px;color:var(--ink-hi);">used</span><span style="font-family:'DSEG7 Classic',ui-monospace,monospace;font-size:13px;color:var(--ink-mid);">2.4 GB</span></div>
+
+              <div style="padding:24px 0 26px;font-size:10px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-low);text-align:center;">OP-Rec 0.1&nbsp;·&nbsp;path a&nbsp;·&nbsp;tinycap + ffmpeg</div>
+            </div>
+          </div>
+
+          <!-- ===== ACTION SHEET ===== -->
+          <sc-if value="{{ sheetOpen }}" hint-placeholder-val="{{ false }}">
+            <div style="position:absolute;inset:0;z-index:30;">
+              <div onClick="{{ closeSheet }}" style="position:absolute;inset:0;background:rgba(8,8,9,.62);"></div>
+              <div style="position:absolute;left:0;right:0;bottom:0;background:var(--bg-1);border-top:1px solid var(--line);border-radius:12px 12px 0 0;padding:10px 16px 20px;">
+                <div style="width:36px;height:4px;border-radius:2px;background:var(--ink-low);margin:0 auto 14px;"></div>
+                <div style="font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-mid);text-align:center;margin-bottom:10px;">{{ sheetTitle }}</div>
+                <button onClick="{{ sheetNoop }}" style="display:block;width:100%;text-align:left;font-family:inherit;font-size:15px;color:var(--ink-hi);background:none;border:none;border-top:1px solid var(--line);padding:15px 4px;cursor:pointer;outline:none;">rename</button>
+                <button onClick="{{ sheetDup }}" style="display:block;width:100%;text-align:left;font-family:inherit;font-size:15px;color:var(--ink-hi);background:none;border:none;border-top:1px solid var(--line);padding:15px 4px;cursor:pointer;outline:none;">duplicate</button>
+                <button onClick="{{ sheetNoop }}" style="display:block;width:100%;text-align:left;font-family:inherit;font-size:15px;color:var(--ink-hi);background:none;border:none;border-top:1px solid var(--line);padding:15px 4px;cursor:pointer;outline:none;">share mp3</button>
+                <button onClick="{{ sheetDelete }}" style="display:block;width:100%;text-align:left;font-family:inherit;font-size:15px;color:var(--clip);background:none;border:none;border-top:1px solid var(--line);padding:15px 4px;cursor:pointer;outline:none;">delete take</button>
+              </div>
+            </div>
+          </sc-if>
+
+        </div>
+
+        <!-- ========== BOTTOM NAV ========== -->
+        <nav style="height:58px;flex:none;border-top:1px solid var(--line);display:flex;background:var(--bg-0);">
+          <button data-nav="record" onClick="{{ goRecord }}" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:none;border:none;cursor:pointer;outline:none;padding:0;color:var(--ink-low);">
+            <span style="width:11px;height:11px;border-radius:50%;background:currentColor;"></span>
+            <span style="font-size:9px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;">rec</span>
+          </button>
+          <button data-nav="library" onClick="{{ goLibrary }}" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:none;border:none;cursor:pointer;outline:none;padding:0;color:var(--ink-low);">
+            <span style="display:flex;flex-direction:column;gap:2.5px;width:13px;"><span style="height:1.5px;background:currentColor;border-radius:1px;"></span><span style="height:1.5px;background:currentColor;border-radius:1px;"></span><span style="height:1.5px;background:currentColor;border-radius:1px;"></span></span>
+            <span style="font-size:9px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;">takes</span>
+          </button>
+          <button data-nav="settings" onClick="{{ goSettings }}" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:none;border:none;cursor:pointer;outline:none;padding:0;color:var(--ink-low);">
+            <span style="display:flex;flex-direction:column;gap:3.5px;width:14px;"><span style="height:1.5px;background:currentColor;border-radius:1px;position:relative;"><span style="position:absolute;top:-2.5px;left:8px;width:5px;height:5px;border-radius:1px;background:currentColor;"></span></span><span style="height:1.5px;background:currentColor;border-radius:1px;position:relative;"><span style="position:absolute;top:-2.5px;left:2px;width:5px;height:5px;border-radius:1px;background:currentColor;"></span></span></span>
+            <span style="font-size:9px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;">set</span>
+          </button>
+        </nav>
+
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;signalIntensity&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;calm&quot;,&quot;typical&quot;,&quot;hot&quot;],&quot;default&quot;:&quot;typical&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Signal&quot;},&quot;showTicks&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Meter&quot;}}">
+class Component extends DCLogic {
+  C = {bg0:'#121213',bg1:'#1A1A1C',bg2:'#232327',bg3:'#2D2D32',line:'#38383F',inkHi:'#ECEAE4',inkMid:'#9C9A91',inkLow:'#66645D',
+       accent:'#FF7A1A',ok:'#43C06B',warn:'#F5B73D',clip:'#FF3340',
+       okB:'#74E39A',warnB:'#FFD473',clipB:'#FF6E78',off:'#232327'};
+  SEG = 40;
+  LMIN=-16; LMAX=-6; CMIN=-3; CMAX=0; DMIN=0; DMAX=12;
+
+  takes = [
+    {id:14,name:'shimmer',  idStr:'014',dur:'0:18',sec:18, mastered:true, lufs:-9.0, date:'06·30',inL:-19.3,inT:-3.8,seed:7},
+    {id:13,name:'latenight',idStr:'013',dur:'1:42',sec:102,mastered:true, lufs:-9.0, date:'06·30',inL:-21.0,inT:-5.1,seed:3},
+    {id:12,name:'hat-loop', idStr:'012',dur:'0:06',sec:6,  mastered:false,lufs:null, date:'06·29',inL:-17.4,inT:-2.2,seed:9},
+    {id:11,name:'chord-stab',idStr:'011',dur:'0:24',sec:24,mastered:true, lufs:-7.0, date:'06·29',inL:-18.1,inT:-3.0,seed:5},
+    {id:10,name:'sub-test', idStr:'010',dur:'0:48',sec:48, mastered:false,lufs:null, date:'06·28',inL:-23.5,inT:-6.4,seed:2},
+    {id:9, name:'vox-take2',idStr:'009',dur:'2:15',sec:135,mastered:true, lufs:-9.0, date:'06·27',inL:-20.2,inT:-4.4,seed:8},
+    {id:8, name:'bounce-a', idStr:'008',dur:'0:33',sec:33, mastered:false,lufs:null, date:'06·26',inL:-16.9,inT:-1.9,seed:4},
+    {id:7, name:'warmup',   idStr:'007',dur:'3:04',sec:184,mastered:true, lufs:-16.0,date:'06·25',inL:-22.7,inT:-7.0,seed:6},
+  ];
+
+  state = {
+    connected: true,
+    recording: false,
+    screen: 'record',
+    takeId: 14,
+    chain: { trim:false, clean:false, normalize:true, punch:true },
+    targetLufs:-9.0, drive:3.0, ceiling:-1.0, format:'mp3',
+    preset:'club',
+    presets:[
+      {id:'mellow',name:'mellow',tag:'transparent',lufs:-16,drive:0,ceil:-1.0,builtin:true},
+      {id:'club',  name:'club',  tag:'default',    lufs:-9, drive:3,ceil:-1.0,builtin:true},
+      {id:'loud',  name:'loud',  tag:'maximal',    lufs:-7, drive:5,ceil:-0.5,builtin:true},
+    ],
+    ab:'master',
+    keep:true, auto:false,
+    nextPreset:1,
+    sheet:null,
+  };
+  rootRef = React.createRef();
+
+  // ---------- derived helpers ----------
+  sel(){ return this.takes.find(t=>t.id===this.state.takeId) || this.takes[0]; }
+  fnum(v){ return (v<0?'-':'')+Math.abs(v).toFixed(1); }     // DSEG ascii minus
+  unum(v){ return (v<0?'\u2212':'')+Math.abs(v).toFixed(1); } // grotesk figure minus
+  pct(v,lo,hi){ return Math.round(((v-lo)/(hi-lo))*1000)/10; }
+
+  switchVis(on){ return { track: on?this.C.accent:this.C.bg2+'00', thumb:on?this.C.bg0:this.C.inkMid, x:on?'16px':'0px' }; }
+
+  renderVals(){
+    const s=this.state, sel=this.sel();
+    const sheetT=this.takes.find(t=>t.id===s.sheet);
+    const sw = (k)=>{ const on=s.chain[k]; return { track:on?this.C.accent:this.C.bg2, thumb:on?this.C.bg0:this.C.inkMid, x:on?'16px':'0px', ink:on?this.C.inkHi:this.C.inkMid }; };
+    const tr=sw('trim'), cl=sw('clean'), nm=sw('normalize'), pu=sw('punch');
+    const setSw=(on)=>({ track:on?this.C.accent:this.C.bg2, thumb:on?this.C.bg0:this.C.inkMid, x:on?'16px':'0px' });
+    const keep=setSw(s.keep), auto=setSw(s.auto);
+
+    const outL = s.chain.normalize ? s.targetLufs : sel.inL;
+    const outT = s.chain.punch ? s.ceiling : sel.inT;
+
+    const chip=(p)=>{ const a=p.id===s.preset; return { id:p.id,name:p.name, bg:a?this.C.accent:this.C.bg2, ink:a?this.C.bg0:this.C.inkMid, line:a?this.C.accent:this.C.line }; };
+    const prow=(p)=>({ id:p.id,name:p.name, tag:p.tag||'custom', dot:p.id===s.preset?this.C.accent:this.C.line,
+      summary:`${this.fnum(p.lufs)} LUFS  ·  drv ${this.fnum(p.drive)}  ·  ${this.fnum(p.ceil)} dB`,
+      delLine:p.builtin?'transparent':this.C.line, delCursor:p.builtin?'default':'pointer', delOpacity:p.builtin?'0':'1' });
+
+    const abv=(k)=>({ bg:s.ab===k?this.C.bg3||this.C.bg2:'transparent' });
+    const seg=(active)=>({ bg:active?this.C.bg3:this.C.bg2, ink:active?this.C.inkHi:this.C.inkLow });
+    const abRaw=s.ab==='raw', abMas=s.ab==='master';
+    const fMp3=s.format==='mp3', fFlac=s.format==='flac';
+
+    return {
+      connected:s.connected, notConnected:!s.connected, recording:s.recording,
+      toggleDevice:()=>this.setState(x=>({connected:!x.connected})),
+      onRecord:()=>this.toggleRecord(), onClearClip:()=>this.clearClip(),
+      rootRef:this.rootRef,
+
+      // nav
+      goRecord:()=>this.nav('record'), goLibrary:()=>this.nav('library'),
+      goSettings:()=>this.nav('settings'), goMaster:()=>this.nav('master'), goPresets:()=>this.nav('presets'),
+      openTake:(e)=>{ const id=+e.currentTarget.dataset.take; this.setState({takeId:id,screen:'master',ab:'master'}); },
+      openSheet:(e)=>{ e.stopPropagation(); this.setState({sheet:+e.currentTarget.dataset.take}); },
+
+      // library
+      libCount:this.takes.length,
+      takeRows:this.takes.map(t=>({
+        id:t.id,idStr:t.idStr,name:t.name,date:t.date,dur:t.dur,sec:t.sec,seed:t.seed,phId:'lib'+t.id,
+        lufsStr:t.mastered?(this.unum(t.lufs)+' LUFS'):'RAW',
+        badgeLine:t.mastered?this.C.line:'transparent',
+        badgeInk:t.mastered?this.C.accent:this.C.inkLow,
+      })),
+      togglePlay:(e)=>this.togglePlay(e),
+
+      // master
+      sel:{ idStr:sel.idStr,name:sel.name,date:sel.date,dur:sel.dur,sec:sel.sec,
+            inLStr:this.fnum(sel.inL), inTStr:this.fnum(sel.inT) },
+      outLStr:this.fnum(outL), outTStr:this.fnum(outT),
+      chain:s.chain,
+      trimInk:tr.ink,trimTrack:tr.track,trimThumb:tr.thumb,trimX:tr.x,
+      cleanInk:cl.ink,cleanTrack:cl.track,cleanThumb:cl.thumb,cleanX:cl.x,
+      normInk:nm.ink,normTrack:nm.track,normThumb:nm.thumb,normX:nm.x,
+      punchInk:pu.ink,punchTrack:pu.track,punchThumb:pu.thumb,punchX:pu.x,
+      toggleModule:(e)=>this.toggleModule(e.currentTarget.dataset.module),
+      lufsVal:this.fnum(s.targetLufs), lufsPct:this.pct(s.targetLufs,this.LMIN,this.LMAX)+'%',
+      ceilVal:this.fnum(s.ceiling), ceilPct:this.pct(s.ceiling,this.CMIN,this.CMAX)+'%',
+      driveVal:this.fnum(s.drive), driveDeg:(-135+this.pct(s.drive,this.DMIN,this.DMAX)/100*270).toFixed(1)+'deg',
+      sliderDown:(e)=>this.sliderDown(e), knobDown:(e)=>this.knobDown(e),
+      mp3Bg:seg(fMp3).bg,mp3Ink:seg(fMp3).ink,flacBg:seg(fFlac).bg,flacInk:seg(fFlac).ink,
+      setFormat:(e)=>this.setState({format:e.currentTarget.dataset.fmt}),
+      abRawBg:seg(abRaw).bg,abRawInk:seg(abRaw).ink,abMasBg:seg(abMas).bg,abMasInk:seg(abMas).ink,
+      setAb:(e)=>this.setState({ab:e.currentTarget.dataset.ab}),
+      onAB:()=>this.setState(x=>({ab:x.ab==='master'?'raw':'master'})),
+      presetChips:s.presets.map(chip),
+      applyPreset:(e)=>this.applyPreset(e.currentTarget.dataset.preset),
+      onRender:()=>this.startRender(),
+
+      // presets
+      presetRows:s.presets.map(prow),
+      deletePreset:(e)=>this.deletePreset(e.currentTarget.dataset.preset),
+      addPreset:()=>this.addPreset(),
+
+      // settings
+      keepTrack:keep.track,keepThumb:keep.thumb,keepX:keep.x,
+      autoTrack:auto.track,autoThumb:auto.thumb,autoX:auto.x,
+      toggleSetting:(e)=>{ const k=e.currentTarget.dataset.set; this.setState(x=>({[k]:!x[k]})); },
+
+      // sheet
+      sheetOpen:!!s.sheet, sheetTitle: sheetT?('take '+sheetT.idStr+' · '+sheetT.name):'take',
+      closeSheet:()=>this.setState({sheet:null}), sheetNoop:()=>this.setState({sheet:null}),
+      sheetDelete:()=>this.sheetDelete(), sheetDup:()=>this.sheetDup(),
+    };
+  }
+
+  q(sel){ return this.rootRef.current && this.rootRef.current.querySelector(sel); }
+  qa(sel){ return this.rootRef.current ? this.rootRef.current.querySelectorAll(sel) : []; }
+  nav(screen){ this.setState({screen}); }
+
+  // ---------- meter ----------
+  zoneBase(i){ return i>=36 ? this.C.clip : i>=28 ? this.C.warn : this.C.ok; }
+  zoneBright(i){ return i>=36 ? this.C.clipB : i>=28 ? this.C.warnB : this.C.okB; }
+  newChan(){ return { p1:Math.random()*6.28, p2:Math.random()*6.28, p3:Math.random()*6.28, level:0, peakIdx:-1, holdT:0, tr:0 }; }
+  build(container){ const a=[]; for(let i=0;i<this.SEG;i++){ const d=document.createElement('div'); d.style.cssText='flex:1;height:100%;border-radius:1px;background:'+this.C.off+';'; container.appendChild(d); a.push(d);} return a; }
+
+  // ---------- waveform sprites ----------
+  buildWave(el, seed, n, color){
+    if(!el || el.dataset.built) return;
+    el.dataset.built='1';
+    el.style.display='flex'; el.style.alignItems='center'; el.style.gap='2px';
+    const ph = el.querySelector('[data-playhead]');
+    let s = seed*131+7;
+    const rnd=()=>{ s=(s*1103515245+12345)&0x7fffffff; return (s%1000)/1000; };
+    for(let i=0;i<n;i++){
+      const env=Math.sin((i/n)*Math.PI);
+      const burst=0.5+0.5*Math.sin(i*0.6+seed*1.3);
+      const h=Math.max(0.05,(0.18+0.82*rnd()*burst)*(0.35+0.65*env));
+      const b=document.createElement('div');
+      b.style.cssText='flex:1;height:'+(h*100).toFixed(1)+'%;background:'+color+';border-radius:1px;';
+      el.appendChild(b);
+    }
+    if(ph) el.appendChild(ph); // keep playhead on top
+  }
+  syncWaves(){
+    if(this.state.screen==='library'){
+      this.qa('[data-wave]').forEach(el=>this.buildWave(el,+el.dataset.wave,40,this.C.inkLow));
+    }
+    if(this.state.screen==='master'){
+      const el=this.q('[data-wave-master]'); const sel=this.sel();
+      if(el && el.dataset.seed!=String(sel.seed)){
+        const ph=el.querySelector('[data-playhead]');
+        el.querySelectorAll('div:not([data-playhead])').forEach(d=>d.remove());
+        delete el.dataset.built; el.dataset.seed=String(sel.seed);
+        if(ph){ ph.style.left='0'; ph.style.opacity='0'; }
+        this.buildWave(el,sel.seed,64,this.C.inkMid);
+      }
+    }
+  }
+
+  // ---------- playback ----------
+  togglePlay(e){
+    e.stopPropagation();
+    const key=e.currentTarget.dataset.play, dur=+e.currentTarget.dataset.dur;
+    if(this.play && this.play.key===key && this.play.on){ this.stopPlay(); return; }
+    this.stopPlay();
+    const ph=this.q('[data-playhead="'+key+'"]');
+    if(!ph) return;
+    this.play={ key, dur:Math.max(2,dur), pos:0, on:true, ph };
+    ph.style.opacity='1';
+    this.setPlayIcon(true);
+  }
+  stopPlay(){
+    if(this.play){ this.play.on=false; if(this.play.ph){ this.play.ph.style.opacity='0'; this.play.ph.style.left='0'; } }
+    this.setPlayIcon(false);
+    if(this.q('[data-master-time]')){ const sel=this.sel(); this.q('[data-master-time]').textContent='0:00 / '+sel.dur; }
+  }
+  setPlayIcon(playing){
+    const ico=this.q('[data-play-ico]'); if(!ico) return;
+    if(playing){ ico.style.cssText='display:block;width:11px;height:13px;border-left:3px solid var(--ink-hi);border-right:3px solid var(--ink-hi);margin-left:0;'; }
+    else { ico.style.cssText='display:block;width:0;height:0;border-style:solid;border-width:7px 0 7px 11px;border-color:transparent transparent transparent var(--ink-hi);margin-left:3px;'; }
+  }
+
+  // ---------- chain controls ----------
+  toggleModule(k){ this.setState(s=>({ chain:{...s.chain,[k]:!s.chain[k]}, preset:'custom' })); }
+  applyPreset(id){ const p=this.state.presets.find(x=>x.id===id); if(!p) return;
+    this.setState({ targetLufs:p.lufs, drive:p.drive, ceiling:p.ceil, preset:id, chain:{...this.state.chain,normalize:true,punch:true} }); }
+  addPreset(){ const s=this.state; const n=s.nextPreset;
+    const np={ id:'p'+Date.now(), name:'custom '+n, tag:'saved', lufs:s.targetLufs, drive:s.drive, ceil:s.ceiling, builtin:false };
+    this.setState({ presets:[...s.presets,np], preset:np.id, nextPreset:n+1 }); }
+  deletePreset(id){ const p=this.state.presets.find(x=>x.id===id); if(!p||p.builtin) return;
+    this.setState(s=>({ presets:s.presets.filter(x=>x.id!==id), preset:s.preset===id?'custom':s.preset })); }
+
+  sliderDown(e){
+    e.preventDefault();
+    const key=e.currentTarget.dataset.slider, rect=e.currentTarget.getBoundingClientRect();
+    const lo=key==='lufs'?this.LMIN:this.CMIN, hi=key==='lufs'?this.LMAX:this.CMAX, step=key==='lufs'?0.5:0.1;
+    const set=(clientX)=>{ let f=(clientX-rect.left)/rect.width; f=Math.max(0,Math.min(1,f));
+      let v=lo+f*(hi-lo); v=Math.round(v/step)*step;
+      this.setState(key==='lufs'?{targetLufs:v,preset:'custom'}:{ceiling:v,preset:'custom'}); };
+    set(e.clientX);
+    const mv=(ev)=>set(ev.clientX);
+    const up=()=>{ window.removeEventListener('pointermove',mv); window.removeEventListener('pointerup',up); };
+    window.addEventListener('pointermove',mv); window.addEventListener('pointerup',up);
+  }
+  knobDown(e){
+    e.preventDefault();
+    const startY=e.clientY, startV=this.state.drive;
+    const mv=(ev)=>{ let v=startV+(startY-ev.clientY)*0.12; v=Math.max(this.DMIN,Math.min(this.DMAX,v)); v=Math.round(v*2)/2;
+      this.setState({drive:v,preset:'custom'}); };
+    const up=()=>{ window.removeEventListener('pointermove',mv); window.removeEventListener('pointerup',up); };
+    window.addEventListener('pointermove',mv); window.addEventListener('pointerup',up);
+  }
+
+  // ---------- render sweep ----------
+  startRender(){
+    if(this.rendering) return;
+    this.rendering=true; this.renderProg=0;
+    const wrap=this.q('[data-render-prog]'); const bar=this.q('[data-render-bar]'); const lbl=this.q('[data-render-label]'); const btn=this.q('[data-el=renderBtn]');
+    if(wrap){ wrap.style.height='30px'; wrap.style.marginBottom='12px'; }
+    if(bar) bar.style.width='0';
+    if(lbl) lbl.textContent='measuring loudness…';
+    if(btn){ btn.style.opacity='.5'; btn.style.pointerEvents='none'; btn.textContent='rendering…'; }
+  }
+  finishRender(){
+    this.rendering=false;
+    const sel=this.sel(); const fmt=this.state.format;
+    const mb=fmt==='mp3'?(sel.sec*0.040):(sel.sec*0.62);
+    const lbl=this.q('[data-render-label]'); const btn=this.q('[data-el=renderBtn]');
+    if(lbl) lbl.textContent='done · 05_master.'+fmt+' · '+mb.toFixed(1)+' MB';
+    if(btn){ btn.style.opacity='1'; btn.style.pointerEvents='auto'; btn.textContent='render master'; }
+    // mark take mastered (reflects in library on next render)
+    if(!sel.mastered){ sel.mastered=true; sel.lufs=this.state.targetLufs; }
+  }
+
+  // ---------- action sheet (state-driven) ----------
+  sheetDelete(){ const id=this.state.sheet; this.takes=this.takes.filter(t=>t.id!==id); this.setState({sheet:null}); }
+  sheetDup(){ const id=this.state.sheet; const t=this.takes.find(x=>x.id===id);
+    if(t){ const max=Math.max(...this.takes.map(x=>x.id))+1; const c={...t,id:max,idStr:String(max).padStart(3,'0'),name:t.name+'-copy',mastered:false,lufs:null}; this.takes.unshift(c);} this.setState({sheet:null}); }
+
+  // ---------- lifecycle ----------
+  componentDidMount(){
+    this.motion = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.recording=false; this.clipped=false; this.recT=0; this.dbHold=-60; this.dbHoldT=0;
+    this.chan={L:this.newChan(),R:this.newChan()};
+    this.segs={L:this.build(this.q('[data-el=ladderL]')),R:this.build(this.q('[data-el=ladderR]'))};
+    this.syncTicks(); this.syncScreen(); this.syncWaves();
+    this.introUntil = this.motion ? performance.now()+480 : 0;
+    this.last=performance.now(); this.loop=this.loop.bind(this); this._raf=requestAnimationFrame(this.loop);
+  }
+  componentDidUpdate(){
+    const btn=this.q('[data-el=recBtn]');
+    if(btn){ if(this.state.connected){ btn.style.opacity='1'; btn.style.pointerEvents='auto'; } else { btn.style.opacity='.45'; btn.style.pointerEvents='none'; if(this.recording) this.setRecording(false); } }
+    this.syncTicks(); this.syncScreen(); this.syncWaves();
+  }
+  componentWillUnmount(){ cancelAnimationFrame(this._raf); }
+
+  syncTicks(){ const t=this.q('[data-el=ticks]'); if(t) t.style.display=(this.props.showTicks ?? true)?'block':'none'; }
+  syncScreen(){
+    const cur=this.state.screen;
+    this.qa('[data-screen]').forEach(el=>{ el.style.display = el.dataset.screen===cur?'flex':'none'; });
+    const navMap = (cur==='master'||cur==='presets') ? 'library' : cur;
+    this.qa('nav [data-nav]').forEach(btn=>{ btn.style.color = btn.dataset.nav===navMap ? this.C.accent : this.C.inkLow; });
+    // stop playback when leaving a screen with active playhead
+    if(this.play && this.play.on){ const stillThere=this.q('[data-playhead="'+this.play.key+'"]'); if(!stillThere||getComputedStyle(stillThere.closest('[data-screen]')).display==='none') this.stopPlay(); }
+  }
+
+  intensity(){
+    const m=this.props.signalIntensity||'typical';
+    if(m==='calm') return { center:0.56, swing:0.15, tp:0.005, trLo:0.06, trHi:0.30, max:0.94 };
+    if(m==='hot')  return { center:0.86, swing:0.12, tp:0.022, trLo:0.12, trHi:0.50, max:1.20 };
+    return { center:0.73, swing:0.18, tp:0.012, trLo:0.10, trHi:0.42, max:1.14 };
+  }
+  signal(ch,t,cfg){ const n=cfg.center+cfg.swing*(0.55*Math.sin(t*1.7+ch.p1)+0.30*Math.sin(t*0.9+ch.p2)+0.15*Math.sin(t*3.3+ch.p3));
+    if(Math.random()<cfg.tp) ch.tr=cfg.trLo+Math.random()*(cfg.trHi-cfg.trLo); ch.tr*=0.84; return Math.max(0,Math.min(cfg.max,n+ch.tr)); }
+  stepChan(ch,dt,t,cfg,live){
+    let sample,target;
+    if(!live){ sample=0; target=0; } else { sample=this.signal(ch,t,cfg); target=Math.min(1,sample); }
+    if(live && sample>=1.0 && !this.clipped) this.latchClip();
+    if(target>ch.level) ch.level=target; else ch.level+=(target-ch.level)*Math.min(1,dt/0.3);
+    const lit=Math.round(ch.level*this.SEG)-1;
+    if(lit>ch.peakIdx){ ch.peakIdx=lit; ch.holdT=1.2; } else { ch.holdT-=dt; if(ch.holdT<=0) ch.peakIdx=Math.max(lit,ch.peakIdx-dt*22); }
+  }
+  paint(ch,segs){ const lit=Math.round(ch.level*this.SEG);
+    for(let i=0;i<this.SEG;i++){ segs[i].style.background=i<lit?this.zoneBase(i):this.C.off; }
+    const p=Math.round(ch.peakIdx); if(p>=0&&p<this.SEG) segs[p].style.background=this.zoneBright(p); }
+  latchClip(){ this.clipped=true; const f=this.q('[data-el=clip]'); if(f){ f.style.background=this.C.clip; f.style.color=this.C.bg0; f.style.borderColor=this.C.clip; } }
+  clearClip(){ this.clipped=false; const f=this.q('[data-el=clip]'); if(f){ f.style.background=this.C.bg2; f.style.color=this.C.inkLow; f.style.borderColor=this.C.line; } }
+  setRecording(on){ this.recording=on; this.setState({recording:on});
+    const ring=this.q('[data-el=ring]'),label=this.q('[data-el=recLabel]');
+    if(on){ this.recT=0; if(ring){ ring.style.borderColor=this.C.accent; if(this.motion) ring.style.animation='recpulse 1s ease-in-out infinite'; } if(label) label.textContent='STOP'; }
+    else { if(ring){ ring.style.borderColor=this.C.line; ring.style.animation='none'; } if(label) label.textContent='REC'; } }
+  toggleRecord(){ if(!this.state.connected) return; this.setRecording(!this.recording); if(navigator.vibrate) navigator.vibrate(8); }
+  fmtTime(s){ const m=Math.floor(s/60),ss=Math.floor(s%60); return String(m).padStart(2,'0')+':'+String(ss).padStart(2,'0'); }
+  fmtClock(s){ const m=Math.floor(s/60),ss=Math.floor(s%60); return m+':'+String(ss).padStart(2,'0'); }
+  fmtDb(v){ if(!this.state.connected) return '--.-'; if(v<=-48) return '-48.0'; return (v>=0?'-0.0':v.toFixed(1)); }
+
+  loop(now){
+    const dt=Math.min(0.05,(now-this.last)/1000); this.last=now; const t=now/1000;
+    const onRecord=this.state.screen==='record';
+    const live=this.state.connected;
+    const cfg=this.intensity();
+    if(this.introUntil && now<this.introUntil){
+      const p=1-(this.introUntil-now)/480; const e=1-Math.pow(1-p,4);
+      ['L','R'].forEach(k=>{ this.chan[k].level=e; this.chan[k].peakIdx=Math.round(e*this.SEG)-1; });
+    } else { this.introUntil=0; this.stepChan(this.chan.L,dt,t,cfg,live); this.stepChan(this.chan.R,dt,t,cfg,live); }
+
+    if(onRecord){
+      this.paint(this.chan.L,this.segs.L); this.paint(this.chan.R,this.segs.R);
+      const lv=Math.max(this.chan.L.level,this.chan.R.level);
+      let db=lv<=0.0006?-60:(lv-1)*48; db=Math.max(-60,Math.min(0,db));
+      if(db>this.dbHold){ this.dbHold=db; this.dbHoldT=1.2; } else { this.dbHoldT-=dt; if(this.dbHoldT<=0) this.dbHold+=(db-this.dbHold)*Math.min(1,dt*2.2); }
+      const dbEl=this.q('[data-el=db]'); if(dbEl) dbEl.textContent=this.fmtDb(this.dbHold);
+      if(this.recording){ this.recT+=dt; const tm=this.q('[data-el=timer]'),mb=this.q('[data-el=mb]');
+        if(tm) tm.textContent=this.fmtTime(this.recT); if(mb) mb.textContent=(this.recT*0.3528).toFixed(1)+' MB · 44.1K / S32'; }
+    }
+
+    // playback
+    if(this.play && this.play.on){
+      this.play.pos+=dt/this.play.dur;
+      if(this.play.pos>=1){ this.play.pos=1; this.stopPlay(); }
+      else { this.play.ph.style.left=(this.play.pos*100).toFixed(2)+'%';
+        if(this.play.key==='master'){ const tEl=this.q('[data-master-time]'); const sel=this.sel(); if(tEl) tEl.textContent=this.fmtClock(this.play.pos*sel.sec)+' / '+sel.dur; } }
+    }
+
+    // render sweep
+    if(this.rendering){
+      this.renderProg+=dt/2.4;
+      const bar=this.q('[data-render-bar]'), lbl=this.q('[data-render-label]');
+      if(bar) bar.style.width=Math.min(100,this.renderProg*100).toFixed(1)+'%';
+      if(lbl){ const p=this.renderProg; lbl.textContent = p<0.33?'measuring loudness…' : p<0.66?'normalize · punch…' : p<1?'encoding '+this.state.format+'…' : 'done'; }
+      if(this.renderProg>=1) this.finishRender();
+    }
+
+    this._raf=requestAnimationFrame(this.loop);
+  }
+}
+</script>
+</body>
+</html>
