@@ -41,11 +41,14 @@ object MasterEngine {
     }
 
     fun measure(rawPath: String): Analysis? {
-        val out = ff("-i '$rawPath' -af loudnorm=print_format=json -f null -")
+        // -ignore_length tolerates unfinalised WAV headers (data_sz=0 after a USB-yank stop).
+        val out = ff("-ignore_length 1 -i '$rawPath' -af loudnorm=print_format=json -f null -")
+        // Only the integrated loudness is essential; the rest get sane fallbacks so a missing
+        // field never aborts the whole analysis.
         val i = grab(out, "input_i") ?: return null
-        val tp = grab(out, "input_tp") ?: return null
-        val lra = grab(out, "input_lra") ?: return null
-        val th = grab(out, "input_thresh") ?: return null
+        val tp = grab(out, "input_tp") ?: -1f
+        val lra = grab(out, "input_lra") ?: 7f
+        val th = grab(out, "input_thresh") ?: (i - 10f)
         return Analysis(i, tp, lra, th)
     }
 
@@ -73,8 +76,8 @@ object MasterEngine {
         if (trim != null) chain = "atrim=start=${trim.first}:end=${trim.second},asetpts=PTS-STARTPTS,$chain"
         val mid = "$takeDir/04_master.wav"
         val out = "$takeDir/05_master.${p.format}"
-        // 1) apply chain → 24-bit wav master
-        ff("-y -i '$rawPath' -af '$chain' -c:a pcm_s24le '$mid'")
+        // 1) apply chain → 24-bit wav master (-ignore_length tolerates unfinalised headers)
+        ff("-y -ignore_length 1 -i '$rawPath' -af '$chain' -c:a pcm_s24le '$mid'")
         // 2) encode deliverable
         val enc = if (p.format == "flac") "-c:a flac" else "-c:a libmp3lame -b:a 320k"
         ff("-y -i '$mid' $enc '$out'")
