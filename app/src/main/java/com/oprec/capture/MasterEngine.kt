@@ -4,7 +4,11 @@ import android.util.Base64
 
 /** On-device mastering via Termux's ffmpeg (run as root). Measure + render the club chain. */
 object MasterEngine {
-    private const val TERMUX = "/data/data/com.termux/files/usr"
+    // ffmpeg is staged into our OWN app data dir (bin/ + lib/) rather than run from
+    // Termux: the app's root shell (su) is not mlstrustedsubject, so it can't cross into
+    // Termux's SELinux MLS categories — "ffmpeg: inaccessible or not found". Our own
+    // app_data_file is always reachable. Staged by scripts/stage-ffmpeg.sh.
+    private const val TERMUX = "/data/data/com.oprec/files/ff"
 
     // de-pocket / clean stage (restores muffled mic recordings; off by default for line-in)
     private const val DEPOCKET =
@@ -41,8 +45,15 @@ object MasterEngine {
     }
 
     fun measure(rawPath: String): Analysis? {
+        // loudnorm prints its JSON on STDERR. Capturing su's merged stderr stream directly is
+        // unreliable on KernelSU (its su -c can allocate a PTY / buffer oddly, swallowing the
+        // block) — which made analysis silently fail every time. Instead redirect the JSON to a
+        // file inside the shell and read that back: bulletproof regardless of how su pipes.
         // -ignore_length tolerates unfinalised WAV headers (data_sz=0 after a USB-yank stop).
-        val out = ff("-ignore_length 1 -i '$rawPath' -af loudnorm=print_format=json -f null -")
+        val tmp = "/data/local/tmp/oprec_loudnorm.json"
+        sh("ffmpeg -hide_banner -nostats -ignore_length 1 -i '$rawPath' " +
+            "-af loudnorm=print_format=json -f null - >/dev/null 2>'$tmp'")
+        val out = sh("cat '$tmp' 2>/dev/null; rm -f '$tmp'")
         // Only the integrated loudness is essential; the rest get sane fallbacks so a missing
         // field never aborts the whole analysis.
         val i = grab(out, "input_i") ?: return null

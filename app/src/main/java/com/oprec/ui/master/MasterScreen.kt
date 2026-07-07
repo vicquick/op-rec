@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -82,6 +83,7 @@ fun MasterScreen(
 
     var analysis by remember { mutableStateOf<MasterEngine.Analysis?>(null) }
     var measuring by remember { mutableStateOf(true) }
+    var analyzeNonce by remember { mutableIntStateOf(0) }
     var preset by remember { mutableStateOf("club") }
     var target by remember { mutableFloatStateOf(settings.targetLufs) }
     var drive by remember { mutableFloatStateOf(3f) }
@@ -99,7 +101,7 @@ fun MasterScreen(
     var deletePreset by remember { mutableStateOf<Preset?>(null) }
     fun applyP(p: Preset) { preset = p.id; target = p.lufs; drive = p.drive; ceiling = p.ceil }
 
-    LaunchedEffect(take.id) {
+    LaunchedEffect(take.id, analyzeNonce) {
         measuring = true
         val a = withContext(Dispatchers.IO) { runCatching { MasterEngine.measure(rawPath) }.getOrNull() }
         analysis = a
@@ -147,7 +149,7 @@ fun MasterScreen(
             Spacer(Modifier.height(18.dp))
 
             // analysis card
-            AnalysisCard(measuring, analysis, target)
+            AnalysisCard(measuring, analysis, target) { if (!measuring) analyzeNonce++ }
             Spacer(Modifier.height(18.dp))
 
             // presets
@@ -258,9 +260,15 @@ private fun masterExists(path: String): Boolean = try {
 } catch (e: Exception) { false }
 
 @Composable
-private fun AnalysisCard(measuring: Boolean, a: MasterEngine.Analysis?, target: Float) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(Tok.bg1).border(1.dp, Tok.line, RoundedCornerShape(6.dp)).padding(14.dp)) {
-        MicroLabel("analysis", color = Tok.inkLow, tracking = 0.18f)
+private fun AnalysisCard(measuring: Boolean, a: MasterEngine.Analysis?, target: Float, onRetry: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(Tok.bg1).border(1.dp, Tok.line, RoundedCornerShape(6.dp))
+            .clickable(enabled = !measuring, onClick = onRetry).padding(14.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            MicroLabel("analysis", color = Tok.inkLow, tracking = 0.18f)
+            if (!measuring) MicroLabel(if (a == null) "tap to analyse" else "tap to re-analyse", color = Tok.accent, tracking = 0.12f)
+        }
         Spacer(Modifier.height(8.dp))
         if (measuring || a == null) {
             Text(if (measuring) "analysing…" else "couldn't analyse", color = Tok.inkMid, fontFamily = Grotesk, fontSize = 14.sp)
