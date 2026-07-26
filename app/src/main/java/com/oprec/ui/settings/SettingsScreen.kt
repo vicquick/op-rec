@@ -166,13 +166,13 @@ private fun SetChip(set: DeviceSet, active: Boolean, modifier: Modifier = Modifi
 
 @Composable
 private fun SaveChip(modifier: Modifier = Modifier, onClick: () -> Unit) {
+    // compact: only as tall as its text (won't stretch to a tall two-line row)
     Box(
         modifier.clip(RoundedCornerShape(10.dp)).background(Tok.bg2).border(1.dp, Tok.line, RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 9.dp)
-            .height(48.dp),
+            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 11.dp),
         contentAlignment = Alignment.Center,
     ) {
-        MicroLabel("+ save", color = Tok.inkHi, size = 11.sp, tracking = 0.1f)
+        MicroLabel("+ save", color = Tok.inkMid, size = 11.sp, tracking = 0.1f)
     }
 }
 

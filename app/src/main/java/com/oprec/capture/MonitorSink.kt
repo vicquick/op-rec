@@ -100,15 +100,20 @@ class MonitorSink(private val context: Context) {
         runCatching { t.write(buf, 0, len, AudioTrack.WRITE_BLOCKING) }
     }
 
-    /** Scale samples in place for the monitor makeup gain, hard-clamped to full scale. */
+    /**
+     * Apply the makeup gain in place with a tanh SOFT limiter, not a hard clamp:
+     * peaks round off smoothly instead of clipping, so a quiet source (e.g. the
+     * SP-404, peaks ~-16 dBTP) can be pushed +18/+24 dB and still sound clean.
+     * Below the ceiling it's near-linear; near 0 dBFS it saturates gracefully.
+     */
     private fun applyGain(buf: ByteArray, len: Int) {
-        val f = Math.pow(10.0, gainDb / 20.0)
+        val g = Math.pow(10.0, gainDb / 20.0)
         if (bits == 16) {
             var i = 0
             while (i + 1 < len) {
                 val s = (buf[i].toInt() and 0xff) or (buf[i + 1].toInt() shl 8)
-                var v = (s * f).toInt()
-                if (v > 32767) v = 32767 else if (v < -32768) v = -32768
+                val y = Math.tanh(g * (s / 32768.0))
+                val v = (y * 32767.0).toInt()
                 buf[i] = v.toByte(); buf[i + 1] = (v shr 8).toByte()
                 i += 2
             }
@@ -117,11 +122,10 @@ class MonitorSink(private val context: Context) {
             while (i + 3 < len) {
                 val s = (buf[i].toInt() and 0xff) or ((buf[i + 1].toInt() and 0xff) shl 8) or
                     ((buf[i + 2].toInt() and 0xff) shl 16) or (buf[i + 3].toInt() shl 24)
-                var v = (s * f).toLong()
-                if (v > Int.MAX_VALUE) v = Int.MAX_VALUE.toLong() else if (v < Int.MIN_VALUE) v = Int.MIN_VALUE.toLong()
-                val iv = v.toInt()
-                buf[i] = iv.toByte(); buf[i + 1] = (iv shr 8).toByte()
-                buf[i + 2] = (iv shr 16).toByte(); buf[i + 3] = (iv shr 24).toByte()
+                val y = Math.tanh(g * (s / 2147483648.0))
+                val v = (y * 2147483647.0).toInt()
+                buf[i] = v.toByte(); buf[i + 1] = (v shr 8).toByte()
+                buf[i + 2] = (v shr 16).toByte(); buf[i + 3] = (v shr 24).toByte()
                 i += 4
             }
         }
