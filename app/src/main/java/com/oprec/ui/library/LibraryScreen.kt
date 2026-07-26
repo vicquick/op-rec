@@ -111,7 +111,7 @@ fun LibraryScreen(
     // load cached envelopes; poll briefly so just-recorded takes pick up their pre-warm
     LaunchedEffect(takes) {
         repeat(8) {
-            val m = withContext(Dispatchers.IO) { takes.mapNotNull { t -> waveDb.get(t.id)?.let { t.id to it } }.toMap() }
+            val m = withContext(Dispatchers.IO) { takes.mapNotNull { t -> waveDb.get(WaveDb.rawKey(t.id, t.sizeBytes))?.let { t.id to it } }.toMap() }
             envs = m
             if (m.size >= takes.size || takes.isEmpty()) return@LaunchedEffect
             kotlinx.coroutines.delay(700)
@@ -181,7 +181,7 @@ fun LibraryScreen(
                         },
                         onDelete = {
                             scope.launch {
-                                withContext(Dispatchers.IO) { runCatching { TakesRepo.delete(settings.path, t.id); waveDb.delete(t.id) } }
+                                withContext(Dispatchers.IO) { runCatching { TakesRepo.delete(settings.path, t.id); waveDb.deleteTake(t.id) } }
                                 if (isCurrent) pc.close()
                                 reload++
                             }

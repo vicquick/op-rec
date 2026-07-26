@@ -72,11 +72,23 @@ class WaveDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "o
         }
     }
 
-    fun delete(id: String) {
+    /** Delete every envelope belonging to a take: bare id, raw "id:size", masters "id__mN". */
+    fun deleteTake(id: String) {
         try {
-            writableDatabase.execSQL("DELETE FROM waves WHERE id=?", arrayOf<Any>(id))
+            writableDatabase.execSQL(
+                "DELETE FROM waves WHERE id=? OR id LIKE ? OR id LIKE ?",
+                arrayOf<Any>(id, "$id:%", "${id}__%"),
+            )
         } catch (_: Exception) {
         }
+    }
+
+    companion object {
+        /**
+         * Cache key for a take's RAW envelope, size-scoped so a replaced raw (different
+         * byte count) invalidates automatically instead of serving a stale waveform.
+         */
+        fun rawKey(id: String, size: Long) = "$id:$size"
     }
 
     private fun floatsToBytes(f: FloatArray): ByteArray {

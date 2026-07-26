@@ -56,7 +56,7 @@ class PlaybackController(private val context: Context, private val scope: Corout
             val td = "$dir/${take.id}"
             val v = MasterEngine.defaultMaster(td)
             if (v != null) Src("master", masterLabel(v.version), v.path, "${take.id}__m${v.version}")
-            else Src("raw", "raw", "$td/00_raw.wav", take.id)
+            else Src("raw", "raw", "$td/00_raw.wav", WaveDb.rawKey(take.id, take.sizeBytes))
         }
     }
 
@@ -78,7 +78,7 @@ class PlaybackController(private val context: Context, private val scope: Corout
     /** Explicitly play the raw capture (A/B). */
     fun playRaw(take: TakeFile, dir: String) {
         lastDir = dir
-        playResolved(take) { Src("raw", "raw", "$dir/${take.id}/00_raw.wav", take.id) }
+        playResolved(take) { Src("raw", "raw", "$dir/${take.id}/00_raw.wav", WaveDb.rawKey(take.id, take.sizeBytes)) }
     }
 
     /**

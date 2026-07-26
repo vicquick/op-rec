@@ -99,7 +99,7 @@ fun MasterScreen(
     var deleteVer by remember { mutableStateOf<MasterEngine.MasterVersion?>(null) }
     val rendered = versions.isNotEmpty()
     val stem = remember(take.id, take.name) { MasterEngine.slug(take.name, take.id) }
-    val env = remember(take.id) { waveDb.get(take.id) }
+    val env = remember(take.id, take.sizeBytes) { waveDb.get(WaveDb.rawKey(take.id, take.sizeBytes)) }
     val presetStore = remember { PresetStore(context) }
     var savingPreset by remember { mutableStateOf(false) }
     var deletePreset by remember { mutableStateOf<Preset?>(null) }
