@@ -59,7 +59,10 @@ import com.oprec.capture.WaveDb
 import java.io.File
 import com.oprec.ui.AppSettings
 import com.oprec.ui.EditDialog
+import com.oprec.ui.AccentBar
+import com.oprec.ui.AnalysingDots
 import com.oprec.ui.MicroLabel
+import com.oprec.ui.PercentReadout
 import com.oprec.ui.NameDialog
 import com.oprec.ui.Preset
 import com.oprec.ui.PresetStore
@@ -384,18 +387,11 @@ private fun VersionChip(label: String, selected: Boolean, onSelect: () -> Unit, 
     }
 }
 
-/** Real analysis progress — fills left→right as ffmpeg scans the take (out_time/duration). */
-@Composable
-private fun ProgressBar(progress: Float) {
-    val p by animateFloatAsState(progress.coerceIn(0f, 1f), tween(160, easing = LinearEasing), label = "measure")
-    Canvas(Modifier.fillMaxWidth().height(3.dp)) {
-        drawRect(Tok.bg3, size = Size(size.width, size.height))
-        if (p > 0f) drawRect(Tok.accent, size = Size(p * size.width, size.height))
-    }
-}
-
 @Composable
 private fun AnalysisCard(measuring: Boolean, progress: Float, a: MasterEngine.Analysis?, target: Float, onRetry: () -> Unit) {
+    // one animated value drives both the % readout and the bar, so they creep in
+    // lockstep and glide across ffmpeg's progress updates (no abrupt steps).
+    val anim by animateFloatAsState(if (measuring) progress.coerceIn(0f, 1f) else 0f, tween(220, easing = LinearEasing), label = "measure")
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(Tok.bg1).border(1.dp, Tok.line, RoundedCornerShape(6.dp))
             .clickable(enabled = !measuring, onClick = onRetry).padding(14.dp),
@@ -403,17 +399,23 @@ private fun AnalysisCard(measuring: Boolean, progress: Float, a: MasterEngine.An
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             MicroLabel("analysis", color = Tok.inkLow, tracking = 0.18f)
             if (measuring) {
-                Text("${(progress * 100).roundToInt()}%", fontFamily = Dseg7, fontSize = 13.sp, color = Tok.accent)
+                PercentReadout(anim)
             } else {
                 MicroLabel(if (a == null) "tap to analyse" else "tap to re-analyse", color = Tok.accent, tracking = 0.12f)
             }
         }
         Spacer(Modifier.height(8.dp))
         if (measuring || a == null) {
-            Text(if (measuring) "analysing…" else "couldn't analyse", color = Tok.inkMid, fontFamily = Grotesk, fontSize = 14.sp)
             if (measuring) {
-                Spacer(Modifier.height(8.dp))
-                ProgressBar(progress)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("analysing", color = Tok.inkMid, fontFamily = Grotesk, fontSize = 14.sp)
+                    Spacer(Modifier.width(7.dp))
+                    AnalysingDots()
+                }
+                Spacer(Modifier.height(10.dp))
+                AccentBar(anim)
+            } else {
+                Text("couldn't analyse", color = Tok.inkMid, fontFamily = Grotesk, fontSize = 14.sp)
             }
         } else {
             Text(

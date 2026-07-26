@@ -54,6 +54,9 @@ import com.oprec.ui.FileOpener
 import com.oprec.ui.MicroLabel
 import com.oprec.ui.NameDialog
 import com.oprec.ui.PickDialog
+import com.oprec.ui.AccentBar
+import com.oprec.ui.AnalysingDots
+import com.oprec.ui.PercentReadout
 import com.oprec.ui.PlaybackController
 import com.oprec.ui.TakesController
 import com.oprec.ui.theme.Dseg7
@@ -125,12 +128,18 @@ fun LibraryScreen(
                     MicroLabel("$sort ▾", color = Tok.inkLow, tracking = 0.1f, modifier = Modifier.clickable { sortDialog = true }.padding(6.dp))
                     if (takes.isNotEmpty()) {
                         Spacer(Modifier.height(2.dp))
-                        MicroLabel(
-                            if (ac.running) "analysing ${ac.percent}%" else "analyse all",
-                            color = if (ac.running) Tok.inkLow else Tok.accent,
-                            size = 10.sp, tracking = 0.1f,
-                            modifier = Modifier.clickable(enabled = !ac.running) { ac.analyseAll(takes) }.padding(6.dp),
-                        )
+                        if (ac.running) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(6.dp)) {
+                                MicroLabel("analysing", color = Tok.inkLow, size = 10.sp, tracking = 0.1f)
+                                Spacer(Modifier.width(5.dp))
+                                AnalysingDots(color = Tok.inkLow, dot = 3.dp, gap = 3.dp)
+                            }
+                        } else {
+                            MicroLabel(
+                                "analyse all", color = Tok.accent, size = 10.sp, tracking = 0.1f,
+                                modifier = Modifier.clickable { ac.analyseAll(takes) }.padding(6.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -292,7 +301,7 @@ private fun TakeRow(
 private fun AnalysisProgress(ac: AnalysisController, onReanalyse: () -> Unit) {
     val msg = ac.summary
     if (!ac.running && msg == null) return
-    val frac by animateFloatAsState(ac.fraction, tween(180), label = "analysis")
+    val frac by animateFloatAsState(ac.fraction, tween(220, easing = androidx.compose.animation.core.LinearEasing), label = "analysis")
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 14.dp),
     ) {
@@ -308,7 +317,8 @@ private fun AnalysisProgress(ac: AnalysisController, onReanalyse: () -> Unit) {
                 modifier = Modifier.weight(1f),
             )
             if (ac.running) {
-                Text("${ac.percent}%", fontFamily = Dseg7, fontSize = 12.sp, color = Tok.accent)
+                PercentReadout(frac, size = 12.sp)
+                Spacer(Modifier.width(10.dp))
             } else {
                 // re-analyse everything, sits just left of dismiss
                 MicroLabel(
@@ -320,15 +330,12 @@ private fun AnalysisProgress(ac: AnalysisController, onReanalyse: () -> Unit) {
                 if (ac.running) "stop" else "dismiss",
                 color = if (ac.running) Tok.clip else Tok.inkLow,
                 size = 9.sp, tracking = 0.1f,
-                modifier = Modifier.clickable { if (ac.running) ac.cancel() else ac.dismiss() }.padding(start = 10.dp, top = 2.dp, bottom = 2.dp),
+                modifier = Modifier.clickable { if (ac.running) ac.cancel() else ac.dismiss() }.padding(start = if (ac.running) 0.dp else 10.dp, top = 2.dp, bottom = 2.dp),
             )
         }
         if (ac.running) {
             Spacer(Modifier.height(7.dp))
-            Canvas(Modifier.fillMaxWidth().height(3.dp)) {
-                drawRect(Tok.bg3, size = Size(size.width, size.height))
-                drawRect(Tok.accent, size = Size(frac.coerceIn(0f, 1f) * size.width, size.height))
-            }
+            AccentBar(frac)
             Spacer(Modifier.height(5.dp))
             MicroLabel(ac.currentName, color = Tok.inkLow, size = 9.sp, tracking = 0.06f, maxLines = 1, softWrap = false)
         }

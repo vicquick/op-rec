@@ -109,7 +109,9 @@ object MasterEngine {
         val tmp = "/data/local/tmp/oprec_loudnorm_$safeTag.json"
         val prog = "/data/local/tmp/oprec_prog_$safeTag.txt"
         val track = onProgress != null && durSec > 0
-        val cmd = "ffmpeg -hide_banner -nostats " + (if (track) "-progress '$prog' " else "") +
+        // -stats_period 0.15 makes ffmpeg emit -progress ~7×/s (default is 0.5s), so a
+        // single take's bar creeps smoothly instead of stepping on coarse updates.
+        val cmd = "ffmpeg -hide_banner -nostats " + (if (track) "-stats_period 0.15 -progress '$prog' " else "") +
             "-ignore_length 1 -i '$rawPath' -af loudnorm=print_format=json -f null - >/dev/null 2>'$tmp'"
         if (track) {
             // real progress: ffmpeg -progress writes out_time_us periodically; poll it (single
