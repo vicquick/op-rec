@@ -99,7 +99,7 @@ object MasterEngine {
      * @param tag makes the loudnorm scratch file unique — several measures can run
      * concurrently (analyse-all) and must not clobber each other's JSON.
      */
-    fun measure(rawPath: String, tag: String = "single"): Analysis? {
+    fun measure(rawPath: String, tag: String = "single", durSec: Int = 0, onProgress: ((Float) -> Unit)? = null): Analysis? {
         // loudnorm prints its JSON on STDERR. Capturing su's merged stderr stream directly is
         // unreliable on KernelSU (its su -c can allocate a PTY / buffer oddly, swallowing the
         // block) — which made analysis silently fail every time. Instead redirect the JSON to a
@@ -107,8 +107,30 @@ object MasterEngine {
         // -ignore_length tolerates unfinalised WAV headers (data_sz=0 after a USB-yank stop).
         val safeTag = tag.replace(Regex("[^A-Za-z0-9_]"), "_")
         val tmp = "/data/local/tmp/oprec_loudnorm_$safeTag.json"
-        sh("ffmpeg -hide_banner -nostats -ignore_length 1 -i '$rawPath' " +
-            "-af loudnorm=print_format=json -f null - >/dev/null 2>'$tmp'")
+        val prog = "/data/local/tmp/oprec_prog_$safeTag.txt"
+        val track = onProgress != null && durSec > 0
+        val cmd = "ffmpeg -hide_banner -nostats " + (if (track) "-progress '$prog' " else "") +
+            "-ignore_length 1 -i '$rawPath' -af loudnorm=print_format=json -f null - >/dev/null 2>'$tmp'"
+        if (track) {
+            // real progress: ffmpeg -progress writes out_time_us periodically; poll it (single
+            // sequential su every ~180ms — not the concurrent su-hammer that empties lists).
+            sh("rm -f '$prog'")
+            val full = "P=$TERMUX; export PATH=\$P/bin:/system/bin LD_LIBRARY_PATH=\$P/lib; $cmd"
+            val p = runCatching { ProcessBuilder("su", "-c", full).redirectErrorStream(true).start() }.getOrNull()
+            if (p != null) {
+                while (p.isAlive) {
+                    Thread.sleep(180)
+                    val us = sh("grep -a out_time_us '$prog' 2>/dev/null | tail -1")
+                        .firstOrNull()?.substringAfter("=")?.trim()?.toLongOrNull()
+                    if (us != null) onProgress!!((us / (durSec * 1_000_000f)).coerceIn(0f, 0.99f))
+                }
+                p.waitFor()
+                onProgress!!(1f)
+            }
+            sh("rm -f '$prog'")
+        } else {
+            sh(cmd)
+        }
         val out = sh("cat '$tmp' 2>/dev/null; rm -f '$tmp'")
         // Only the integrated loudness is essential; the rest get sane fallbacks so a missing
         // field never aborts the whole analysis.

@@ -44,10 +44,13 @@ class AnalysisController(
 
     val fraction: Float get() = if (total <= 0) 0f else done.toFloat() / total
 
-    /** Analyse every take that has no valid cached analysis. */
-    fun analyseAll(takes: List<TakeFile>) {
+    /** percent 0..100 for compact readouts. */
+    val percent: Int get() = (fraction * 100).toInt()
+
+    /** Analyse every take with no valid cached analysis — or all of them when [force]. */
+    fun analyseAll(takes: List<TakeFile>, force: Boolean = false) {
         if (running) return
-        val pending = takes.filter { waveDb.getAnalysis(it.id, it.sizeBytes) == null }
+        val pending = if (force) takes else takes.filter { waveDb.getAnalysis(it.id, it.sizeBytes) == null }
         cached = takes.size - pending.size
         if (pending.isEmpty()) {
             summary = "all ${takes.size} takes already analysed"

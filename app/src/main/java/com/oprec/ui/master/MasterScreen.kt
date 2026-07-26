@@ -1,5 +1,8 @@
 package com.oprec.ui.master
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -51,7 +54,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oprec.capture.MasterEngine
 import com.oprec.capture.TakeFile
+import com.oprec.capture.WavUtil
 import com.oprec.capture.WaveDb
+import java.io.File
 import com.oprec.ui.AppSettings
 import com.oprec.ui.EditDialog
 import com.oprec.ui.MicroLabel
@@ -68,6 +73,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 @Composable
 fun MasterScreen(
@@ -84,6 +90,7 @@ fun MasterScreen(
 
     var analysis by remember { mutableStateOf<MasterEngine.Analysis?>(null) }
     var measuring by remember { mutableStateOf(true) }
+    var measureProgress by remember { mutableFloatStateOf(0f) }
     var analyzeNonce by remember { mutableIntStateOf(0) }
     var preset by remember { mutableStateOf("club") }
     var target by remember { mutableFloatStateOf(settings.targetLufs) }
@@ -115,8 +122,9 @@ fun MasterScreen(
             null
         }
         measuring = cached == null
+        measureProgress = 0f
         val a = cached ?: withContext(Dispatchers.IO) {
-            runCatching { MasterEngine.measure(rawPath, take.id) }.getOrNull()
+            runCatching { MasterEngine.measure(rawPath, take.id, take.durSec) { measureProgress = it } }.getOrNull()
                 ?.also { waveDb.putAnalysis(take.id, take.sizeBytes, it) }
         }
         analysis = a
@@ -183,7 +191,7 @@ fun MasterScreen(
             Spacer(Modifier.height(18.dp))
 
             // analysis card
-            AnalysisCard(measuring, analysis, target) { if (!measuring) analyzeNonce++ }
+            AnalysisCard(measuring, measureProgress, analysis, target) { if (!measuring) analyzeNonce++ }
             Spacer(Modifier.height(18.dp))
 
             // presets
@@ -234,11 +242,9 @@ fun MasterScreen(
                     MicroLabel("master versions", color = Tok.inkMid, tracking = 0.16f)
                     Column(horizontalAlignment = Alignment.End) {
                         MicroLabel("long-press to rename/", color = Tok.inkLow, size = 9.sp, tracking = 0.06f)
-                        MicroLabel("delete", color = Tok.inkLow, size = 9.sp, tracking = 0.06f)
+                        MicroLabel("delete · amber = default", color = Tok.inkLow, size = 9.sp, tracking = 0.06f)
                     }
                 }
-                Spacer(Modifier.height(4.dp))
-                MicroLabel("amber = this take's default", color = Tok.inkLow, size = 9.sp, tracking = 0.06f)
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     versions.forEach { v ->
@@ -286,6 +292,18 @@ fun MasterScreen(
                                 // a fresh render becomes this take's default
                                 versions = withContext(Dispatchers.IO) {
                                     MasterEngine.writeDefaultVersion(takeDir, ver)
+                                    // cache the master's REAL waveform from the WAV intermediate
+                                    // (04_master.wav, present when 'keep') so library/player show
+                                    // the mastered shape, not a raw fallback.
+                                    val tmp = File(context.cacheDir, "mastenv.wav")
+                                    runCatching {
+                                        ProcessBuilder("su", "-c", "cp '$takeDir/04_master.wav' '${tmp.absolutePath}' && chmod 0644 '${tmp.absolutePath}'").start().waitFor()
+                                    }
+                                    if (tmp.length() > 1000) {
+                                        WavUtil.fixHeader(tmp)
+                                        WavUtil.envelope(tmp).takeIf { e -> e.any { it > 0f } }?.let { waveDb.put("${take.id}__m$ver", it) }
+                                    }
+                                    tmp.delete()
                                     MasterEngine.listMasters(takeDir)
                                 }
                                 selVer = ver
@@ -366,19 +384,37 @@ private fun VersionChip(label: String, selected: Boolean, onSelect: () -> Unit, 
     }
 }
 
+/** Real analysis progress — fills left→right as ffmpeg scans the take (out_time/duration). */
 @Composable
-private fun AnalysisCard(measuring: Boolean, a: MasterEngine.Analysis?, target: Float, onRetry: () -> Unit) {
+private fun ProgressBar(progress: Float) {
+    val p by animateFloatAsState(progress.coerceIn(0f, 1f), tween(160, easing = LinearEasing), label = "measure")
+    Canvas(Modifier.fillMaxWidth().height(3.dp)) {
+        drawRect(Tok.bg3, size = Size(size.width, size.height))
+        if (p > 0f) drawRect(Tok.accent, size = Size(p * size.width, size.height))
+    }
+}
+
+@Composable
+private fun AnalysisCard(measuring: Boolean, progress: Float, a: MasterEngine.Analysis?, target: Float, onRetry: () -> Unit) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(Tok.bg1).border(1.dp, Tok.line, RoundedCornerShape(6.dp))
             .clickable(enabled = !measuring, onClick = onRetry).padding(14.dp),
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             MicroLabel("analysis", color = Tok.inkLow, tracking = 0.18f)
-            if (!measuring) MicroLabel(if (a == null) "tap to analyse" else "tap to re-analyse", color = Tok.accent, tracking = 0.12f)
+            if (measuring) {
+                Text("${(progress * 100).roundToInt()}%", fontFamily = Dseg7, fontSize = 13.sp, color = Tok.accent)
+            } else {
+                MicroLabel(if (a == null) "tap to analyse" else "tap to re-analyse", color = Tok.accent, tracking = 0.12f)
+            }
         }
         Spacer(Modifier.height(8.dp))
         if (measuring || a == null) {
             Text(if (measuring) "analysing…" else "couldn't analyse", color = Tok.inkMid, fontFamily = Grotesk, fontSize = 14.sp)
+            if (measuring) {
+                Spacer(Modifier.height(8.dp))
+                ProgressBar(progress)
+            }
         } else {
             Text(
                 "${"%.1f".format(a.i)} LUFS  ·  ${"%.1f".format(a.tp)} dBTP  ·  LRA ${"%.1f".format(a.lra)}",
