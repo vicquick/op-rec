@@ -1,5 +1,7 @@
 package com.oprec.ui.library
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,8 +46,10 @@ import androidx.compose.ui.unit.sp
 import com.oprec.capture.TakeFile
 import com.oprec.capture.TakesRepo
 import com.oprec.capture.WaveDb
+import com.oprec.ui.AnalysisController
 import com.oprec.ui.AppSettings
 import com.oprec.ui.CaptureController
+import com.oprec.ui.FileOpener
 import com.oprec.ui.MicroLabel
 import com.oprec.ui.NameDialog
 import com.oprec.ui.PickDialog
@@ -73,20 +77,36 @@ fun LibraryScreen(
     pc: PlaybackController,
     waveDb: WaveDb,
     cap: CaptureController,
+    ac: AnalysisController,
     onOpen: (TakeFile) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var takes by remember { mutableStateOf<List<TakeFile>>(emptyList()) }
     var envs by remember { mutableStateOf<Map<String, FloatArray>>(emptyMap()) }
     var reload by remember { mutableIntStateOf(0) }
     var renaming by remember { mutableStateOf<TakeFile?>(null) }
     var sort by remember { mutableStateOf("newest first") }
     var sortDialog by remember { mutableStateOf(false) }
+    var filesMsg by remember { mutableStateOf<String?>(null) }
+    var pathSheet by remember { mutableStateOf(false) }
 
-    // reload whenever a take is kept/discarded (cap.takesVersion) or path changes
+    // reload whenever a take is kept/discarded (cap.takesVersion) or path changes.
+    // A root shell can come back empty under contention (e.g. while playback is
+    // root-copying a big wav) — retry before believing an empty list we once had.
     LaunchedEffect(reload, settings.path, cap.takesVersion) {
-        takes = withContext(Dispatchers.IO) { runCatching { TakesRepo.list(settings.path) }.getOrDefault(emptyList()) }
+        suspend fun load() = withContext(Dispatchers.IO) {
+            runCatching { TakesRepo.list(settings.path) }.getOrDefault(emptyList())
+        }
+        var result = load()
+        var tries = 0
+        while (result.isEmpty() && takes.isNotEmpty() && tries < 3) {
+            kotlinx.coroutines.delay(400)
+            result = load()
+            tries++
+        }
+        if (result.isNotEmpty() || takes.isEmpty()) takes = result
     }
     // load cached envelopes; poll briefly so just-recorded takes pick up their pre-warm
     LaunchedEffect(takes) {
@@ -110,6 +130,9 @@ fun LibraryScreen(
         }
     }
 
+    // the transport skips through exactly what the user sees, in the order they see it
+    LaunchedEffect(sorted, settings.path) { pc.setQueue(sorted, settings.path) }
+
     val totalMb = takes.sumOf { it.sizeBytes } / 1_048_576.0
 
     Column(modifier.fillMaxSize()) {
@@ -120,9 +143,21 @@ fun LibraryScreen(
                     Spacer(Modifier.height(8.dp))
                     MicroLabel("${takes.size} takes · ${"%.1f".format(totalMb)} MB", tracking = 0.13f)
                 }
-                MicroLabel("$sort ▾", color = Tok.inkLow, tracking = 0.1f, modifier = Modifier.clickable { sortDialog = true }.padding(6.dp))
+                Column(horizontalAlignment = Alignment.End) {
+                    MicroLabel("$sort ▾", color = Tok.inkLow, tracking = 0.1f, modifier = Modifier.clickable { sortDialog = true }.padding(6.dp))
+                    if (takes.isNotEmpty()) {
+                        Spacer(Modifier.height(2.dp))
+                        MicroLabel(
+                            if (ac.running) "analysing…" else "analyse all",
+                            color = if (ac.running) Tok.inkLow else Tok.accent,
+                            size = 10.sp, tracking = 0.1f,
+                            modifier = Modifier.clickable(enabled = !ac.running) { ac.analyseAll(takes) }.padding(6.dp),
+                        )
+                    }
+                }
             }
         }
+        AnalysisProgress(ac)
         Box(Modifier.fillMaxWidth().height(1.dp).background(Tok.line))
 
         if (sorted.isEmpty()) {
@@ -140,6 +175,10 @@ fun LibraryScreen(
                         onTap = { if (isCurrent) pc.close() else pc.toggle(t, settings.path) },
                         onOpen = { onOpen(t) },
                         onRename = { renaming = t },
+                        onOpenInFiles = {
+                            val ok = FileOpener.openFolder(context, "${settings.path}/${t.id}")
+                            if (!ok) filesMsg = "no files app handled that folder"
+                        },
                         onDelete = {
                             scope.launch {
                                 withContext(Dispatchers.IO) { runCatching { TakesRepo.delete(settings.path, t.id); waveDb.delete(t.id) } }
@@ -150,10 +189,40 @@ fun LibraryScreen(
                     )
                 }
                 item {
-                    MicroLabel("${settings.path} · non-destructive", color = Tok.inkLow, tracking = 0.12f, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp))
+                    // the path is the handle for opening the library folder in Files
+                    MicroLabel(
+                        settings.path, color = Tok.inkLow, tracking = 0.12f, align = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().clickable { pathSheet = true }.padding(vertical = 20.dp),
+                    )
                 }
             }
         }
+    }
+
+    if (pathSheet) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pathSheet = false },
+            title = { Text("takes folder", fontFamily = Grotesk) },
+            text = { Text(settings.path, color = Tok.inkMid, fontFamily = Grotesk, fontSize = 14.sp) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    pathSheet = false
+                    if (!FileOpener.openFolder(context, settings.path)) filesMsg = "no files app handled that folder"
+                }) { Text("open in files", color = Tok.accent) }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { pathSheet = false }) { Text("cancel") } },
+            containerColor = Tok.bg1,
+        )
+    }
+
+    filesMsg?.let { m ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { filesMsg = null },
+            title = { Text("open in files", fontFamily = Grotesk) },
+            text = { Text(m, color = Tok.inkMid, fontFamily = Grotesk) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { filesMsg = null }) { Text("ok") } },
+            containerColor = Tok.bg1,
+        )
     }
 
     if (sortDialog) PickDialog("sort by", SORTS, { it }, sort, { sort = it; sortDialog = false }, { sortDialog = false })
@@ -177,6 +246,7 @@ private fun TakeRow(
     onTap: () -> Unit,
     onOpen: () -> Unit,
     onRename: () -> Unit,
+    onOpenInFiles: () -> Unit,
     onDelete: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -226,8 +296,51 @@ private fun TakeRow(
             Text("⋯", color = Tok.inkLow, fontSize = 18.sp, modifier = Modifier.clickable { menu = true }.padding(horizontal = 6.dp, vertical = 4.dp))
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text("rename") }, onClick = { menu = false; onRename() })
+                DropdownMenuItem(text = { Text("open in files") }, onClick = { menu = false; onOpenInFiles() })
                 DropdownMenuItem(text = { Text("delete", color = Tok.clip) }, onClick = { menu = false; onDelete() })
             }
+        }
+    }
+}
+
+/**
+ * Compact progress readout for batch analysis — a determinate accent bar with the
+ * real count. Not modal: analysis keeps running while you browse, play or master.
+ */
+@Composable
+private fun AnalysisProgress(ac: AnalysisController) {
+    val msg = ac.summary
+    if (!ac.running && msg == null) return
+    val frac by animateFloatAsState(ac.fraction, tween(180), label = "analysis")
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 14.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            MicroLabel(
+                if (ac.running) {
+                    "analysing ${ac.done}/${ac.total}" + if (ac.cached > 0) " · ${ac.cached} cached" else ""
+                } else {
+                    msg ?: ""
+                },
+                color = if (ac.running) Tok.inkMid else Tok.accent,
+                size = 10.sp, tracking = 0.12f, maxLines = 1, softWrap = false,
+                modifier = Modifier.weight(1f),
+            )
+            MicroLabel(
+                if (ac.running) "stop" else "dismiss",
+                color = if (ac.running) Tok.clip else Tok.inkLow,
+                size = 9.sp, tracking = 0.1f,
+                modifier = Modifier.clickable { if (ac.running) ac.cancel() else ac.dismiss() }.padding(start = 10.dp, top = 2.dp, bottom = 2.dp),
+            )
+        }
+        if (ac.running) {
+            Spacer(Modifier.height(7.dp))
+            Canvas(Modifier.fillMaxWidth().height(3.dp)) {
+                drawRect(Tok.bg3, size = Size(size.width, size.height))
+                drawRect(Tok.accent, size = Size(frac.coerceIn(0f, 1f) * size.width, size.height))
+            }
+            Spacer(Modifier.height(5.dp))
+            MicroLabel(ac.currentName, color = Tok.inkLow, size = 9.sp, tracking = 0.06f, maxLines = 1, softWrap = false)
         }
     }
 }
