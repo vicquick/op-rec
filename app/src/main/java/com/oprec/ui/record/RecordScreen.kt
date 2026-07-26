@@ -54,18 +54,26 @@ fun RecordScreen(cap: CaptureController, settings: AppSettings, modifier: Modifi
         modifier = modifier.fillMaxSize().padding(start = 22.dp, end = 22.dp, top = 26.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            DeviceChip(cap.connected, "OP-XY · ${settings.bitsLabel()} · ${settings.rateLabel()}") { cap.rescan() }
+        Box(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                DeviceChip(cap.connected, "OP-XY · ${settings.bitsLabel()} · ${settings.rateLabel()}") { cap.rescan() }
+            }
+            MonitorButton(
+                on = cap.monitor,
+                modifier = Modifier.align(Alignment.CenterEnd),
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    cap.toggleMonitor()
+                },
+            )
         }
 
         Column {
             Row(
                 Modifier.fillMaxWidth().padding(bottom = 18.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 MicroLabel("input", tracking = 0.16f)
-                ClipFlag(engine.clipped) { engine.clearClip() }
             }
             ChannelRow("L", engine.levelL, engine.peakL.roundToInt())
             Spacer(Modifier.height(8.dp))
@@ -105,6 +113,55 @@ fun RecordScreen(cap: CaptureController, settings: AppSettings, modifier: Modifi
     }
 }
 
+/** Live monitor toggle. Speaker glyph = streaming to the phone; slash = muted. */
+@Composable
+private fun MonitorButton(on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val tint = if (on) Tok.accent else Tok.inkLow
+    Box(
+        modifier.size(38.dp).clip(CircleShape)
+            .background(if (on) Tok.accentDim else Tok.bg2)
+            .border(1.dp, if (on) Tok.accent else Tok.line, CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.foundation.Canvas(Modifier.size(18.dp)) {
+            val w = size.width; val h = size.height
+            val sw = 1.6.dp.toPx()
+            // speaker body: small box on the left + cone opening right
+            val boxW = w * 0.30f; val coneR = w * 0.30f
+            val cy = h / 2f
+            val boxTop = cy - h * 0.16f; val boxBot = cy + h * 0.16f
+            val body = androidx.compose.ui.graphics.Path().apply {
+                moveTo(0f, boxTop); lineTo(boxW, boxTop)
+                lineTo(boxW + coneR, cy - h * 0.34f)
+                lineTo(boxW + coneR, cy + h * 0.34f)
+                lineTo(boxW, boxBot); lineTo(0f, boxBot); close()
+            }
+            drawPath(body, tint)
+            if (on) {
+                // two sound arcs
+                for (i in 1..2) {
+                    val r = w * (0.16f * i)
+                    drawArc(
+                        tint, startAngle = -45f, sweepAngle = 90f, useCenter = false,
+                        topLeft = androidx.compose.ui.geometry.Offset(boxW + coneR + w * 0.02f - r, cy - r),
+                        size = androidx.compose.ui.geometry.Size(r * 2, r * 2),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                    )
+                }
+            } else {
+                // mute slash
+                drawLine(
+                    Tok.clip,
+                    androidx.compose.ui.geometry.Offset(w * 0.08f, h * 0.12f),
+                    androidx.compose.ui.geometry.Offset(w * 0.92f, h * 0.88f),
+                    sw + 0.4.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun DeviceChip(connected: Boolean, label: String, onClick: () -> Unit) {
     Row(
@@ -115,17 +172,6 @@ private fun DeviceChip(connected: Boolean, label: String, onClick: () -> Unit) {
         Box(Modifier.size(6.dp).clip(CircleShape).background(if (connected) Tok.accent else Tok.inkLow))
         Spacer(Modifier.width(10.dp))
         MicroLabel(if (connected) label else "no device", color = if (connected) Tok.inkHi else Tok.inkMid, tracking = 0.13f)
-    }
-}
-
-@Composable
-private fun ClipFlag(clipped: Boolean, onClear: () -> Unit) {
-    Box(
-        Modifier.clip(RoundedCornerShape(5.dp)).background(if (clipped) Tok.clip else Tok.bg2)
-            .border(1.dp, if (clipped) Tok.clip else Tok.line, RoundedCornerShape(5.dp))
-            .clickable(onClick = onClear).padding(horizontal = 10.dp, vertical = 4.dp),
-    ) {
-        MicroLabel("clip", color = if (clipped) Tok.bg0 else Tok.inkLow, tracking = 0.18f)
     }
 }
 

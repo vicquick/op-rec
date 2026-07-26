@@ -42,11 +42,20 @@ class CaptureController(
     var pendingName by mutableStateOf<String?>(null)
     var tick by mutableIntStateOf(0); private set
     var takesVersion by mutableIntStateOf(0); private set
+    var monitor by mutableStateOf(settings.monitor); private set
 
     private var currentTakeId: String? = null
     private var recStartMs = 0L
 
+    /** Toggle live speaker monitoring (persists). */
+    fun toggleMonitor() {
+        monitor = !monitor
+        settings.monitor = monitor; settings.persist()
+        backend.setMonitor(monitor)
+    }
+
     init {
+        backend.setMonitor(settings.monitor)
         backend.onLevel = { l, r -> engine.feed(l, r) }
         scope.launch {
             while (true) {
@@ -132,8 +141,9 @@ class CaptureController(
             runCatching {
                 val tmp = File(context.cacheDir, "warm.wav")
                 ProcessBuilder("su", "-c", "cp '${settings.path}/$id/00_raw.wav' '${tmp.absolutePath}' && chmod 0644 '${tmp.absolutePath}'").start().waitFor()
+                val size = tmp.length()
                 WavUtil.fixHeader(tmp)
-                waveDb.put(id, WavUtil.envelope(tmp))
+                waveDb.put(WaveDb.rawKey(id, size), WavUtil.envelope(tmp))
                 tmp.delete()
             }
         }
@@ -151,6 +161,6 @@ class CaptureController(
     }
 
     fun close() {
-        runCatching { backend.stop() }
+        runCatching { backend.close() }
     }
 }

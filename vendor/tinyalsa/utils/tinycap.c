@@ -66,6 +66,11 @@ int mon_card = -1;
 unsigned int mon_device = 0;
 static int mon_warned = 0;
 
+/* OP-Rec app monitoring: -S also writes the captured PCM to stdout as it is read,
+   so the app can play it through a low-latency AudioTrack (routed to the phone
+   speaker). Independent of -M. Never used together with the `--` stdout mode. */
+int stream_stdout = 0;
+
 unsigned int capture_sample(FILE *file, unsigned int card, unsigned int device,
                             unsigned int channels, unsigned int rate,
                             enum pcm_format format, unsigned int period_size,
@@ -165,6 +170,8 @@ int main(int argc, char **argv)
             argv++;
             if (*argv)
                 mon_device = atoi(*argv);
+        } else if (strcmp(*argv, "-S") == 0) {
+            stream_stdout = 1;
         }
         if (*argv)
             argv++;
@@ -307,7 +314,10 @@ unsigned int capture_sample(FILE *file, unsigned int card, unsigned int device,
     int meter_s32 = (pcm_format_to_bits(format) == 32) && (channels >= 2);
     int r;
     while (capturing) {
-        r = pcm_readi(pcm, buffer, pcm_get_buffer_size(pcm));
+        /* Read ONE period at a time (not the whole ring): finer chunks mean lower
+           monitor latency and smaller bursts to the speaker, and draining the ring
+           more often is if anything safer against overrun. */
+        r = pcm_readi(pcm, buffer, period_size);
         if (r < 0) {
             fprintf(stderr, "PCM read error (%d)\n", r);
             break;
@@ -317,9 +327,15 @@ unsigned int capture_sample(FILE *file, unsigned int card, unsigned int device,
         if ((total_frames_read / rate) >= capture_time) {
             capturing = 0;
         }
-        if (file && fwrite(buffer, bytes_per_frame, frames_read, file) != frames_read) {
+        if (file && file != stdout &&
+            fwrite(buffer, bytes_per_frame, frames_read, file) != frames_read) {
             fprintf(stderr,"Error capturing sample\n");
             break;
+        }
+        /* app monitor: raw interleaved PCM to stdout, one capture chunk at a time */
+        if (stream_stdout && file != stdout && frames_read > 0) {
+            fwrite(buffer, bytes_per_frame, frames_read, stdout);
+            fflush(stdout);
         }
         /* Monitor first-class: push the frames we just read straight back out.
            An underrun here is recoverable and must not kill the capture. */
