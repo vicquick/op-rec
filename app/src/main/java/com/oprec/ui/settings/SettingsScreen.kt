@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import com.oprec.ui.AppSettings
@@ -54,7 +55,7 @@ import com.oprec.ui.theme.Tok
 private fun rateLbl(r: Int) = if (r % 1000 == 0) "${r / 1000}K" else "%.1fK".format(r / 1000f)
 private val GAIN_STEPS = listOf(0f, 6f, 12f, 18f, 24f, 30f)
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(settings: AppSettings, setStore: SetStore, cap: CaptureController, modifier: Modifier = Modifier) {
     var dialog by remember { mutableStateOf<String?>(null) }
@@ -74,18 +75,25 @@ fun SettingsScreen(settings: AppSettings, setStore: SetStore, cap: CaptureContro
 
             Section("device sets")
             MicroLabel("amber = active · tap to tune · long-press custom to rename/delete", color = Tok.inkLow, size = 9.sp, tracking = 0.06f, modifier = Modifier.padding(bottom = 10.dp))
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // 3 chips per row, wrapping — no sideways scroll
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                maxItemsInEachRow = 3,
+            ) {
                 setStore.all.forEach { s ->
                     SetChip(
                         set = s,
                         active = s.id == cap.activeSet?.id,
+                        modifier = Modifier.weight(1f),
                         onTap = { editSet = s },
                         onLong = { if (!s.builtin) editName = s },
                     )
                 }
                 if (cap.connected) {
                     val d = cap.device
-                    SaveChip {
+                    SaveChip(Modifier.weight(1f)) {
                         if (d != null) editSet = setStore.add(d.name, d.rawName, 0f, settings.targetLufs, settings.format)
                     }
                 }
@@ -136,12 +144,12 @@ fun SettingsScreen(settings: AppSettings, setStore: SetStore, cap: CaptureContro
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun SetChip(set: DeviceSet, active: Boolean, onTap: () -> Unit, onLong: () -> Unit) {
+private fun SetChip(set: DeviceSet, active: Boolean, modifier: Modifier = Modifier, onTap: () -> Unit, onLong: () -> Unit) {
     Column(
-        Modifier.clip(RoundedCornerShape(10.dp)).background(if (active) Tok.accent else Tok.bg2)
+        modifier.clip(RoundedCornerShape(10.dp)).background(if (active) Tok.accent else Tok.bg2)
             .border(1.dp, if (active) Tok.accent else if (!set.builtin) Tok.accentDim else Tok.line, RoundedCornerShape(10.dp))
             .combinedClickable(onClick = onTap, onLongClick = onLong)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // name (may be two lines)
@@ -157,10 +165,11 @@ private fun SetChip(set: DeviceSet, active: Boolean, onTap: () -> Unit, onLong: 
 }
 
 @Composable
-private fun SaveChip(onClick: () -> Unit) {
+private fun SaveChip(modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        Modifier.clip(RoundedCornerShape(10.dp)).background(Tok.bg2).border(1.dp, Tok.line, RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp),
+        modifier.clip(RoundedCornerShape(10.dp)).background(Tok.bg2).border(1.dp, Tok.line, RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 9.dp)
+            .height(48.dp),
         contentAlignment = Alignment.Center,
     ) {
         MicroLabel("+ save", color = Tok.inkHi, size = 11.sp, tracking = 0.1f)
