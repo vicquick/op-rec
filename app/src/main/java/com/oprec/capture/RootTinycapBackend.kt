@@ -71,7 +71,7 @@ class RootTinycapBackend(private val context: Context) {
 
     private val profiles = listOf(
         Profile({ it.contains("OP-XY", true) || it.contains("OPXY", true) }, "OP-XY", 0f),
-        Profile({ it.contains("SP-404", true) || it.contains("SP404", true) }, "SP-404MKII", 18f),
+        Profile({ it.contains("SP-404", true) || it.contains("SP404", true) }, "SP-404 MK2", 18f),
         Profile({ it.contains("MicroFreak", true) }, "MicroFreak", 6f),
         Profile(
             { it.contains("Daisy", true) || it.contains("Simple Touch", true) || it.contains("Synthux", true) || it.contains("Touch", true) },

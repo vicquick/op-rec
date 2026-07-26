@@ -1,12 +1,23 @@
 package com.oprec.ui.record
 
 import kotlin.math.PI
+import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.round
 import kotlin.math.sin
 import kotlin.random.Random
+
+/** Meter floor: the ladder + peak-hold span METER_FLOOR dB → 0 dBFS. */
+private const val METER_FLOOR = 48f
+
+/** Linear peak (0..1) → dB-normalised meter position (0 at the floor, 1 at 0 dBFS). */
+private fun dbNorm(lin: Float): Float {
+    if (lin <= 0.0004f) return 0f
+    val db = 20f * log10(lin)
+    return ((db + METER_FLOOR) / METER_FLOOR).coerceIn(0f, 1f)
+}
 
 /** Signal intensity profiles — mirror the prototype's intensity(). */
 enum class Intensity(
@@ -22,7 +33,8 @@ private class Chan {
     var p1 = Random.nextFloat() * 6.28f
     var p2 = Random.nextFloat() * 6.28f
     var p3 = Random.nextFloat() * 6.28f
-    var level = 0f
+    var level = 0f       // linear peak (ballistics + dB readout)
+    var disp = 0f        // dB-normalised display 0..1 (drives the ladder)
     var peakIdx = -1f
     var holdT = 0f
     var tr = 0f
@@ -63,7 +75,8 @@ class MeterEngine {
         if (sample >= 1.0f && !clipped) clipped = true
         val target = min(1f, sample)
         if (target > c.level) c.level = target else c.level += (target - c.level) * min(1f, dt / 0.3f)
-        val lit = round(c.level * seg) - 1
+        c.disp = dbNorm(c.level)
+        val lit = round(c.disp * seg) - 1
         if (lit > c.peakIdx) { c.peakIdx = lit; c.holdT = 1.2f }
         else { c.holdT -= dt; if (c.holdT <= 0) c.peakIdx = max(lit, c.peakIdx - dt * 22f) }
     }
@@ -81,7 +94,8 @@ class MeterEngine {
         val target = if (live) min(1f, sample) else 0f
         if (live && sample >= 1.0f && !clipped) clipped = true
         if (target > c.level) c.level = target else c.level += (target - c.level) * min(1f, dt / 0.3f)
-        val lit = round(c.level * seg) - 1
+        c.disp = dbNorm(c.level)
+        val lit = round(c.disp * seg) - 1
         if (lit > c.peakIdx) { c.peakIdx = lit; c.holdT = 1.2f }
         else { c.holdT -= dt; if (c.holdT <= 0) c.peakIdx = max(lit, c.peakIdx - dt * 22f) }
     }
@@ -89,6 +103,7 @@ class MeterEngine {
     /** Force a smooth intro fill 0..1 (e in 0..1). */
     fun intro(e: Float) {
         l.level = e; r.level = e
+        l.disp = e; r.disp = e
         l.peakIdx = round(e * seg) - 1; r.peakIdx = round(e * seg) - 1
         publish()
     }
@@ -101,9 +116,9 @@ class MeterEngine {
             stepChan(l, dt, t, cfg, live)
             stepChan(r, dt, t, cfg, live)
         }
-        // dB peak readout with hold + decay
+        // real dBFS peak readout with hold + decay
         val lv = max(l.level, r.level)
-        var db = if (lv <= 0.0006f) -60f else (lv - 1f) * 48f
+        var db = if (lv <= 0.0006f) -60f else 20f * log10(lv)
         db = max(-60f, min(0f, db))
         if (db > dbHold) { dbHold = db; dbHoldT = 1.2f }
         else { dbHoldT -= dt; if (dbHoldT <= 0) dbHold += (db - dbHold) * min(1f, dt * 2.2f) }
@@ -111,7 +126,8 @@ class MeterEngine {
     }
 
     private fun publish() {
-        levelL = l.level; levelR = r.level
+        // ladder is dB-scaled: publish the dB-normalised display, not the linear level
+        levelL = l.disp; levelR = r.disp
         peakL = l.peakIdx; peakR = r.peakIdx
     }
 }
