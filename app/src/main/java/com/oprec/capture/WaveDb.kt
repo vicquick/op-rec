@@ -65,6 +65,16 @@ class WaveDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "o
         null
     }
 
+    /** Any cached master-version envelope for a take (keys look like "id__mN"). */
+    fun getMasterEnv(id: String): FloatArray? = try {
+        readableDatabase.rawQuery(
+            "SELECT env FROM waves WHERE id LIKE ? ORDER BY LENGTH(id) DESC, id DESC LIMIT 1",
+            arrayOf("${id}__m%"),
+        ).use { c -> if (c.moveToFirst()) bytesToFloats(c.getBlob(0)) else null }
+    } catch (e: Exception) {
+        null
+    }
+
     fun put(id: String, env: FloatArray) {
         try {
             writableDatabase.execSQL("INSERT OR REPLACE INTO waves(id,env) VALUES(?,?)", arrayOf<Any>(id, floatsToBytes(env)))

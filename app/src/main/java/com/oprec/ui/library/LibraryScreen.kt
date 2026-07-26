@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oprec.capture.TakeFile
+import com.oprec.capture.TakesCache
 import com.oprec.capture.TakesRepo
 import com.oprec.capture.WaveDb
 import com.oprec.ui.AnalysisController
@@ -54,6 +55,7 @@ import com.oprec.ui.MicroLabel
 import com.oprec.ui.NameDialog
 import com.oprec.ui.PickDialog
 import com.oprec.ui.PlaybackController
+import com.oprec.ui.TakesController
 import com.oprec.ui.theme.Dseg7
 import com.oprec.ui.theme.Grotesk
 import com.oprec.ui.theme.Tok
@@ -78,45 +80,21 @@ fun LibraryScreen(
     waveDb: WaveDb,
     cap: CaptureController,
     ac: AnalysisController,
+    tc: TakesController,
     onOpen: (TakeFile) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    var takes by remember { mutableStateOf<List<TakeFile>>(emptyList()) }
-    var envs by remember { mutableStateOf<Map<String, FloatArray>>(emptyMap()) }
-    var reload by remember { mutableIntStateOf(0) }
+    // takes/envs live in the app-level controller — hot across navigation, no flash
+    val takes = tc.takes
+    val envs = tc.envs
+    val loaded = tc.loaded
     var renaming by remember { mutableStateOf<TakeFile?>(null) }
     var sort by remember { mutableStateOf("newest first") }
     var sortDialog by remember { mutableStateOf(false) }
     var filesMsg by remember { mutableStateOf<String?>(null) }
     var pathSheet by remember { mutableStateOf(false) }
-
-    // reload whenever a take is kept/discarded (cap.takesVersion) or path changes.
-    // A root shell can come back empty under contention (e.g. while playback is
-    // root-copying a big wav) — retry before believing an empty list we once had.
-    LaunchedEffect(reload, settings.path, cap.takesVersion) {
-        suspend fun load() = withContext(Dispatchers.IO) {
-            runCatching { TakesRepo.list(settings.path) }.getOrDefault(emptyList())
-        }
-        var result = load()
-        var tries = 0
-        while (result.isEmpty() && takes.isNotEmpty() && tries < 3) {
-            kotlinx.coroutines.delay(400)
-            result = load()
-            tries++
-        }
-        if (result.isNotEmpty() || takes.isEmpty()) takes = result
-    }
-    // load cached envelopes; poll briefly so just-recorded takes pick up their pre-warm
-    LaunchedEffect(takes) {
-        repeat(8) {
-            val m = withContext(Dispatchers.IO) { takes.mapNotNull { t -> waveDb.get(WaveDb.rawKey(t.id, t.sizeBytes))?.let { t.id to it } }.toMap() }
-            envs = m
-            if (m.size >= takes.size || takes.isEmpty()) return@LaunchedEffect
-            kotlinx.coroutines.delay(700)
-        }
-    }
 
     val sorted = remember(takes, sort) {
         val base = when (sort) {
@@ -148,7 +126,7 @@ fun LibraryScreen(
                     if (takes.isNotEmpty()) {
                         Spacer(Modifier.height(2.dp))
                         MicroLabel(
-                            if (ac.running) "analysing…" else "analyse all",
+                            if (ac.running) "analysing ${ac.percent}%" else "analyse all",
                             color = if (ac.running) Tok.inkLow else Tok.accent,
                             size = 10.sp, tracking = 0.1f,
                             modifier = Modifier.clickable(enabled = !ac.running) { ac.analyseAll(takes) }.padding(6.dp),
@@ -157,12 +135,15 @@ fun LibraryScreen(
                 }
             }
         }
-        AnalysisProgress(ac)
+        AnalysisProgress(ac, onReanalyse = { ac.analyseAll(takes, force = true) })
         Box(Modifier.fillMaxWidth().height(1.dp).background(Tok.line))
 
         if (sorted.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                MicroLabel("no takes yet — record one", color = Tok.inkLow, tracking = 0.12f)
+            // only claim 'no takes' after a real scan finished — never during the initial load
+            if (loaded) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    MicroLabel("no takes yet — record one", color = Tok.inkLow, tracking = 0.12f)
+                }
             }
         } else {
             LazyColumn(Modifier.fillMaxSize().padding(horizontal = 22.dp)) {
@@ -183,7 +164,7 @@ fun LibraryScreen(
                             scope.launch {
                                 withContext(Dispatchers.IO) { runCatching { TakesRepo.delete(settings.path, t.id); waveDb.deleteTake(t.id) } }
                                 if (isCurrent) pc.close()
-                                reload++
+                                tc.refresh()
                             }
                         },
                     )
@@ -231,7 +212,7 @@ fun LibraryScreen(
             title = "rename take", initial = t.name,
             onConfirm = { newName ->
                 renaming = null
-                scope.launch { withContext(Dispatchers.IO) { runCatching { TakesRepo.rename(settings.path, t.id, newName) } }; reload++ }
+                scope.launch { withContext(Dispatchers.IO) { runCatching { TakesRepo.rename(settings.path, t.id, newName) } }; tc.refresh() }
             },
             onDismiss = { renaming = null },
         )
@@ -308,7 +289,7 @@ private fun TakeRow(
  * real count. Not modal: analysis keeps running while you browse, play or master.
  */
 @Composable
-private fun AnalysisProgress(ac: AnalysisController) {
+private fun AnalysisProgress(ac: AnalysisController, onReanalyse: () -> Unit) {
     val msg = ac.summary
     if (!ac.running && msg == null) return
     val frac by animateFloatAsState(ac.fraction, tween(180), label = "analysis")
@@ -326,6 +307,15 @@ private fun AnalysisProgress(ac: AnalysisController) {
                 size = 10.sp, tracking = 0.12f, maxLines = 1, softWrap = false,
                 modifier = Modifier.weight(1f),
             )
+            if (ac.running) {
+                Text("${ac.percent}%", fontFamily = Dseg7, fontSize = 12.sp, color = Tok.accent)
+            } else {
+                // re-analyse everything, sits just left of dismiss
+                MicroLabel(
+                    "re-analyse", color = Tok.accent, size = 9.sp, tracking = 0.1f,
+                    modifier = Modifier.clickable { ac.dismiss(); onReanalyse() }.padding(horizontal = 4.dp, vertical = 2.dp),
+                )
+            }
             MicroLabel(
                 if (ac.running) "stop" else "dismiss",
                 color = if (ac.running) Tok.clip else Tok.inkLow,

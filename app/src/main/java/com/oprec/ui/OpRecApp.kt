@@ -56,7 +56,10 @@ fun OpRecApp() {
     val pc = remember { PlaybackController(context, scope, waveDb) }
     val cap = remember { CaptureController(context, scope, settings, waveDb) }
     val ac = remember { AnalysisController(scope, settings, waveDb) }
+    val tc = remember { TakesController(context, scope, settings, waveDb) }
     DisposableEffect(Unit) { onDispose { pc.close(); cap.close(); ac.close() } }
+    // keep the takes list hot for the whole app lifetime; refresh on record/keep + path change
+    LaunchedEffect(cap.takesVersion, settings.path) { tc.refresh() }
     CaptureLoop(cap)
     var screen by remember { mutableStateOf(Screen.Record) }
     var masterTake by remember { mutableStateOf<TakeFile?>(null) }
@@ -74,7 +77,7 @@ fun OpRecApp() {
                     MasterScreen(mt, settings, pc, waveDb, onBack = { masterTake = null })
                 } else when (screen) {
                     Screen.Record -> RecordScreen(cap, settings)
-                    Screen.Library -> LibraryScreen(settings, pc, waveDb, cap, ac, onOpen = { masterTake = it })
+                    Screen.Library -> LibraryScreen(settings, pc, waveDb, cap, ac, tc, onOpen = { masterTake = it })
                     Screen.Settings -> SettingsScreen(settings)
                 }
             }
