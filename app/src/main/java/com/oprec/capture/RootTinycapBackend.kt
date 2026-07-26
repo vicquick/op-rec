@@ -50,13 +50,38 @@ class RootTinycapBackend(private val context: Context) {
 
     fun hasRoot(): Boolean = su("id").any { it.contains("uid=0") }
 
-    /** A connected USB-audio capture device + its native format. */
-    data class DeviceInfo(val card: Int, val name: String, val rate: Int, val bits: Int)
+    /**
+     * A connected USB-audio capture device + its native format and profile.
+     * [display] is the chip label (may contain '\n' for a 2-line name). [monitorGainDb]
+     * is a live-hearing makeup gain applied to the SPEAKER monitor only (the recording
+     * stays bit-perfect) — e.g. the SP-404MKII's USB out is quiet.
+     */
+    data class DeviceInfo(
+        val card: Int,
+        val name: String,
+        val display: String,
+        val rate: Int,
+        val bits: Int,
+        val monitorGainDb: Float,
+    )
+
+    /** Per-device tuning keyed by a match on the ALSA name (not per-unit USB id), so
+     *  ANY OP-XY / SP-404MKII / MicroFreak / Touch 2 gets the same treatment. */
+    private data class Profile(val match: (String) -> Boolean, val display: String, val gainDb: Float = 0f)
+
+    private val profiles = listOf(
+        Profile({ it.contains("OP-XY", true) || it.contains("OPXY", true) }, "OP-XY", 0f),
+        Profile({ it.contains("SP-404", true) || it.contains("SP404", true) }, "SP-404MKII", 18f),
+        Profile({ it.contains("MicroFreak", true) }, "MicroFreak", 6f),
+        Profile(
+            { it.contains("Daisy", true) || it.contains("Simple Touch", true) || it.contains("Synthux", true) || it.contains("Touch", true) },
+            "synthux academy\nTouch 2", 6f,
+        ),
+    )
 
     /**
      * First USB-Audio card with a capture stream, parsed with its NATIVE capture
-     * format (bit-perfect, per device). Works for any class-compliant interface —
-     * OP-XY (S32/44.1k), Roland SP-404MKII (S16/48k), etc.
+     * format (bit-perfect, per device) + its profile.
      */
     fun detectDevice(): DeviceInfo? {
         for (line in su("cat /proc/asound/cards")) {
@@ -84,20 +109,21 @@ class RootTinycapBackend(private val context: Context) {
                     }
                 }
                 if (t.startsWith("Rates:")) {
-                    // take the highest offered rate for best fidelity
                     rate = Regex("\\d+").findAll(t).mapNotNull { it.value.toIntOrNull() }.maxOrNull() ?: rate
                 }
             }
             if (bits == 0 || rate == 0) continue
-            return DeviceInfo(card, cleanName(rawName), rate, bits)
+            val p = profiles.firstOrNull { it.match(rawName) || it.match(line) }
+            val display = p?.display ?: cleanName(rawName)
+            return DeviceInfo(card, cleanName(rawName), display, rate, bits, p?.gainDb ?: 0f)
         }
         return null
     }
 
-    /** Compact model label for the chip: drop the vendor prefix. */
+    /** Compact model label for the chip when no profile matches: drop the vendor prefix. */
     private fun cleanName(s: String): String {
         var n = s
-        for (v in listOf("teenage engineering ", "Teenage Engineering ", "Roland ")) {
+        for (v in listOf("teenage engineering ", "Teenage Engineering ", "Roland ", "Arturia ")) {
             if (n.startsWith(v, ignoreCase = true)) n = n.substring(v.length)
         }
         return n.ifBlank { "usb audio" }
@@ -123,9 +149,11 @@ class RootTinycapBackend(private val context: Context) {
 
     /** Enable/disable the live speaker feed without restarting capture. */
     fun setMonitor(on: Boolean) {
-
         monitorOn = on; if (on) sink.start(streamRate, streamBits) else sink.pause()
     }
+
+    /** Per-device live-hearing makeup gain (dB) applied to the speaker monitor only. */
+    fun setMonitorGain(db: Float) { sink.gainDb = db }
 
     private fun launch(card: Int, target: String, m: Mode, rate: Int, bits: Int) {
         stop()

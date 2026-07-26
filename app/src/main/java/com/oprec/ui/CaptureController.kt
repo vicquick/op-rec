@@ -66,6 +66,7 @@ class CaptureController(
                 connected = d != null
                 cardIndex = d?.card
                 engine.external = d != null
+                backend.setMonitorGain(d?.monitorGainDb ?: 0f)
                 // device yanked mid-record → stop cleanly so the partial take gets keep/discard
                 if (recording && d == null) stopRecord()
                 withContext(Dispatchers.IO) { reconcileMonitor() }
@@ -89,6 +90,7 @@ class CaptureController(
         scope.launch {
             val d = withContext(Dispatchers.IO) { runCatching { backend.detectDevice() }.getOrNull() }
             device = d; connected = d != null; cardIndex = d?.card; engine.external = d != null
+            backend.setMonitorGain(d?.monitorGainDb ?: 0f)
             withContext(Dispatchers.IO) { reconcileMonitor() }
         }
     }

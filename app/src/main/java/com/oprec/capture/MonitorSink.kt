@@ -27,6 +27,9 @@ class MonitorSink(private val context: Context) {
     private var bits = 0
     private var deviceType = -1
 
+    /** Live-hearing makeup gain in dB (0 = unity). Applied to the speaker feed ONLY. */
+    @Volatile var gainDb: Float = 0f
+
     private fun am() = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
     /** Best listening device: a connected Bluetooth output, else the speaker. */
@@ -93,7 +96,35 @@ class MonitorSink(private val context: Context) {
     /** Feed one capture chunk. Safe from the stdout-reader thread. */
     fun write(buf: ByteArray, len: Int) {
         val t = track ?: return
+        if (gainDb != 0f) applyGain(buf, len)
         runCatching { t.write(buf, 0, len, AudioTrack.WRITE_BLOCKING) }
+    }
+
+    /** Scale samples in place for the monitor makeup gain, hard-clamped to full scale. */
+    private fun applyGain(buf: ByteArray, len: Int) {
+        val f = Math.pow(10.0, gainDb / 20.0)
+        if (bits == 16) {
+            var i = 0
+            while (i + 1 < len) {
+                val s = (buf[i].toInt() and 0xff) or (buf[i + 1].toInt() shl 8)
+                var v = (s * f).toInt()
+                if (v > 32767) v = 32767 else if (v < -32768) v = -32768
+                buf[i] = v.toByte(); buf[i + 1] = (v shr 8).toByte()
+                i += 2
+            }
+        } else { // 24/32 in 32-bit containers
+            var i = 0
+            while (i + 3 < len) {
+                val s = (buf[i].toInt() and 0xff) or ((buf[i + 1].toInt() and 0xff) shl 8) or
+                    ((buf[i + 2].toInt() and 0xff) shl 16) or (buf[i + 3].toInt() shl 24)
+                var v = (s * f).toLong()
+                if (v > Int.MAX_VALUE) v = Int.MAX_VALUE.toLong() else if (v < Int.MIN_VALUE) v = Int.MIN_VALUE.toLong()
+                val iv = v.toInt()
+                buf[i] = iv.toByte(); buf[i + 1] = (iv shr 8).toByte()
+                buf[i + 2] = (iv shr 16).toByte(); buf[i + 3] = (iv shr 24).toByte()
+                i += 4
+            }
+        }
     }
 
     fun pause() {
