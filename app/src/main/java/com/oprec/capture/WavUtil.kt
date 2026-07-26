@@ -31,6 +31,17 @@ object WavUtil {
             val len = f.length()
             if (len < 44) return
             RandomAccessFile(f, "rw").use { raf ->
+                // ONLY patch genuine RIFF/WAVE files. Masters are MP3/FLAC — writing
+                // WAV chunk sizes into them corrupts real audio/header bytes and makes
+                // playback fail (intermittently for MP3, which can resync; hard for FLAC).
+                val magic = ByteArray(12)
+                raf.seek(0)
+                if (raf.read(magic) < 12) return
+                val isRiff = magic[0].toInt() == 'R'.code && magic[1].toInt() == 'I'.code &&
+                    magic[2].toInt() == 'F'.code && magic[3].toInt() == 'F'.code
+                val isWave = magic[8].toInt() == 'W'.code && magic[9].toInt() == 'A'.code &&
+                    magic[10].toInt() == 'V'.code && magic[11].toInt() == 'E'.code
+                if (!isRiff || !isWave) return
                 raf.seek(4); raf.write(intLe((len - 8).toInt()))
                 raf.seek(40); raf.write(intLe((len - 44).toInt()))
             }
@@ -51,6 +62,12 @@ object WavUtil {
             if (len <= 44) return out
             val raf = RandomAccessFile(f, "r")
             val hdr = ByteArray(44); raf.readFully(hdr); raf.close()
+            // WAV only — decoding an MP3/FLAC master as raw PCM makes noise bars.
+            val isWav = hdr[0].toInt() == 'R'.code && hdr[1].toInt() == 'I'.code &&
+                hdr[2].toInt() == 'F'.code && hdr[3].toInt() == 'F'.code &&
+                hdr[8].toInt() == 'W'.code && hdr[9].toInt() == 'A'.code &&
+                hdr[10].toInt() == 'V'.code && hdr[11].toInt() == 'E'.code
+            if (!isWav) return out
             val channels = le16(hdr, 22).coerceAtLeast(1)
             val bits = le16(hdr, 34).coerceAtLeast(8)
             val bps = bits / 8

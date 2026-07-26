@@ -128,7 +128,12 @@ class PlaybackController(private val context: Context, private val scope: Corout
                     .start().waitFor()
             }
             WavUtil.fixHeader(cache)
-            val env = waveDb.get(cacheId) ?: WavUtil.envelope(cache).also { waveDb.put(cacheId, it) }
+            // envelope: cached → decode-if-WAV → fall back to the take's raw waveform
+            // (masters are MP3/FLAC, not decodable here, but share the take's shape).
+            val env = waveDb.get(cacheId)
+                ?: WavUtil.envelope(cache).takeIf { it.any { s -> s > 0f } }?.also { waveDb.put(cacheId, it) }
+                ?: waveDb.get(WaveDb.rawKey(take.id, take.sizeBytes))
+                ?: FloatArray(0)
             val player = runCatching {
                 MediaPlayer().apply {
                     setDataSource(cache.absolutePath)
