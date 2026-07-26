@@ -53,6 +53,7 @@ import com.oprec.capture.MasterEngine
 import com.oprec.capture.TakeFile
 import com.oprec.capture.WaveDb
 import com.oprec.ui.AppSettings
+import com.oprec.ui.EditDialog
 import com.oprec.ui.MicroLabel
 import com.oprec.ui.NameDialog
 import com.oprec.ui.Preset
@@ -96,13 +97,13 @@ fun MasterScreen(
     var renderMsg by remember { mutableStateOf<String?>(null) }
     var versions by remember { mutableStateOf<List<MasterEngine.MasterVersion>>(emptyList()) }
     var selVer by remember { mutableStateOf<Int?>(null) }
-    var deleteVer by remember { mutableStateOf<MasterEngine.MasterVersion?>(null) }
+    var editVer by remember { mutableStateOf<MasterEngine.MasterVersion?>(null) }
     val rendered = versions.isNotEmpty()
     val stem = remember(take.id, take.name) { MasterEngine.slug(take.name, take.id) }
     val env = remember(take.id, take.sizeBytes) { waveDb.get(WaveDb.rawKey(take.id, take.sizeBytes)) }
     val presetStore = remember { PresetStore(context) }
     var savingPreset by remember { mutableStateOf(false) }
-    var deletePreset by remember { mutableStateOf<Preset?>(null) }
+    var editPreset by remember { mutableStateOf<Preset?>(null) }
     fun applyP(p: Preset) { preset = p.id; target = p.lufs; drive = p.drive; ceiling = p.ceil }
 
     LaunchedEffect(take.id, analyzeNonce) {
@@ -188,12 +189,12 @@ fun MasterScreen(
             // presets
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 MicroLabel("preset", color = Tok.inkMid, tracking = 0.16f)
-                MicroLabel("long-press custom to delete", color = Tok.inkLow, size = 9.sp, tracking = 0.06f)
+                MicroLabel("long-press custom to rename/delete", color = Tok.inkLow, size = 9.sp, tracking = 0.06f)
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 presetStore.all.forEach { p ->
-                    PresetChip(p.name, p.id == preset, custom = !p.builtin, onApply = { applyP(p) }, onLong = { if (!p.builtin) deletePreset = p })
+                    PresetChip(p.name, p.id == preset, custom = !p.builtin, onApply = { applyP(p) }, onLong = { if (!p.builtin) editPreset = p })
                 }
                 SaveChip { savingPreset = true }
             }
@@ -229,20 +230,25 @@ fun MasterScreen(
 
             // master versions — pick which one the master button plays
             if (versions.isNotEmpty()) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
                     MicroLabel("master versions", color = Tok.inkMid, tracking = 0.16f)
-                    MicroLabel("long-press to delete", color = Tok.inkLow, size = 9.sp, tracking = 0.06f)
+                    Column(horizontalAlignment = Alignment.End) {
+                        MicroLabel("long-press to rename/", color = Tok.inkLow, size = 9.sp, tracking = 0.06f)
+                        MicroLabel("delete", color = Tok.inkLow, size = 9.sp, tracking = 0.06f)
+                    }
                 }
                 Spacer(Modifier.height(4.dp))
                 MicroLabel("amber = this take's default", color = Tok.inkLow, size = 9.sp, tracking = 0.06f)
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     versions.forEach { v ->
+                        val custom = v.name.isNotBlank() && v.name != stem && v.name != "orig"
+                        val base = if (custom) v.name else if (v.version == 0) "orig" else "v${v.version}"
                         VersionChip(
-                            label = if (v.version == 0) "orig · ${v.format}" else "v${v.version} · ${v.format}",
+                            label = "$base · ${v.format}",
                             selected = v.version == selVer,
                             onSelect = { selectVersion(v) },
-                            onLong = { deleteVer = v },
+                            onLong = { editVer = v },
                         )
                     }
                 }
@@ -306,43 +312,44 @@ fun MasterScreen(
             onDismiss = { savingPreset = false },
         )
     }
-    deletePreset?.let { p ->
-        AlertDialog(
-            onDismissRequest = { deletePreset = null },
-            title = { Text("delete preset", fontFamily = Grotesk) },
-            text = { Text("delete '${p.name}'?", color = Tok.inkMid, fontFamily = Grotesk) },
-            confirmButton = { TextButton(onClick = { presetStore.delete(p.id); if (preset == p.id) preset = "custom"; deletePreset = null }) { Text("delete", color = Tok.clip) } },
-            dismissButton = { TextButton(onClick = { deletePreset = null }) { Text("cancel") } },
-            containerColor = Tok.bg1,
+    editPreset?.let { p ->
+        EditDialog(
+            title = "preset",
+            initial = p.name,
+            onRename = { presetStore.rename(p.id, it); editPreset = null },
+            onDelete = { presetStore.delete(p.id); if (preset == p.id) preset = "custom"; editPreset = null },
+            onDismiss = { editPreset = null },
         )
     }
-    deleteVer?.let { v ->
-        val vlabel = if (v.version == 0) "orig" else "v${v.version}"
-        AlertDialog(
-            onDismissRequest = { deleteVer = null },
-            title = { Text("delete master", fontFamily = Grotesk) },
-            text = { Text("delete master $vlabel · ${v.format}?", color = Tok.inkMid, fontFamily = Grotesk) },
-            confirmButton = {
-                TextButton(onClick = {
-                    scope.launch {
-                        versions = withContext(Dispatchers.IO) {
-                            MasterEngine.deleteMaster(v.path)
-                            MasterEngine.listMasters(takeDir)
-                        }
-                        // deleting the default hands the role to the newest survivor
-                        if (selVer == v.version) {
-                            val fallback = versions.maxByOrNull { it.version }?.version
-                            selVer = fallback
-                            withContext(Dispatchers.IO) {
-                                if (fallback != null) MasterEngine.writeDefaultVersion(takeDir, fallback)
-                            }
-                        }
-                        deleteVer = null
+    editVer?.let { v ->
+        EditDialog(
+            title = if (v.version == 0) "master orig" else "master v${v.version}",
+            initial = if (v.name == "orig") "" else v.name,
+            onRename = { newName ->
+                scope.launch {
+                    versions = withContext(Dispatchers.IO) {
+                        MasterEngine.renameMaster(takeDir, v, newName)
+                        MasterEngine.listMasters(takeDir)
                     }
-                }) { Text("delete", color = Tok.clip) }
+                    editVer = null
+                }
             },
-            dismissButton = { TextButton(onClick = { deleteVer = null }) { Text("cancel") } },
-            containerColor = Tok.bg1,
+            onDelete = {
+                scope.launch {
+                    versions = withContext(Dispatchers.IO) {
+                        MasterEngine.deleteMaster(v.path)
+                        MasterEngine.listMasters(takeDir)
+                    }
+                    // deleting the default hands the role to the newest survivor
+                    if (selVer == v.version) {
+                        val fallback = versions.maxByOrNull { it.version }?.version
+                        selVer = fallback
+                        withContext(Dispatchers.IO) { if (fallback != null) MasterEngine.writeDefaultVersion(takeDir, fallback) }
+                    }
+                    editVer = null
+                }
+            },
+            onDismiss = { editVer = null },
         )
     }
 }

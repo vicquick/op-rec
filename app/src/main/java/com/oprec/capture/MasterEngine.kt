@@ -19,8 +19,8 @@ object MasterEngine {
     data class Analysis(val i: Float, val tp: Float, val lra: Float, val thresh: Float)
     data class Params(val targetLufs: Float, val drive: Float, val ceiling: Float, val format: String)
 
-    /** One rendered master on disk: <slug>_master<version>.<format>. */
-    data class MasterVersion(val version: Int, val format: String, val path: String, val fileName: String)
+    /** One rendered master on disk: <name>_master<version>.<format>. */
+    data class MasterVersion(val version: Int, val format: String, val path: String, val fileName: String, val name: String)
 
     /** Filesystem-safe stem from a take's display name; falls back to the folder id. */
     fun slug(name: String, fallback: String): String {
@@ -34,8 +34,8 @@ object MasterEngine {
         val legacy = Regex("^05_master\\.(mp3|flac)$")
         return sh("ls -1 '$takeDir' 2>/dev/null").mapNotNull { raw ->
             val f = raw.trim()
-            re.find(f)?.let { MasterVersion(it.groupValues[1].toInt(), it.groupValues[2], "$takeDir/$f", f) }
-                ?: legacy.find(f)?.let { MasterVersion(0, it.groupValues[1], "$takeDir/$f", f) }
+            re.find(f)?.let { MasterVersion(it.groupValues[1].toInt(), it.groupValues[2], "$takeDir/$f", f, f.substringBefore("_master")) }
+                ?: legacy.find(f)?.let { MasterVersion(0, it.groupValues[1], "$takeDir/$f", f, "orig") }
         }.sortedBy { it.version }
     }
 
@@ -43,6 +43,13 @@ object MasterEngine {
         (listMasters(takeDir).maxOfOrNull { it.version } ?: 0) + 1
 
     fun deleteMaster(path: String) { sh("rm -f '$path'") }
+
+    /** Rename a master version's file stem, preserving the _masterN.ext suffix. */
+    fun renameMaster(takeDir: String, v: MasterVersion, newName: String) {
+        val stem = slug(newName, "master")
+        val dst = "$takeDir/${stem}_master${v.version}.${v.format}"
+        if (dst != v.path) sh("mv '${v.path}' '$dst'")
+    }
 
     // The take's chosen default master — the version highlighted amber in the master
     // screen. Persisted next to the audio (like name.txt) so it travels with the take.

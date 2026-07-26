@@ -53,6 +53,48 @@ fun NameDialog(
     )
 }
 
+/**
+ * Rename-or-delete modal (long-press a preset or a master version). Name is
+ * pre-filled → edit + save to rename. The red delete arms on first tap and
+ * needs a second confirming tap before it fires.
+ */
+@Composable
+fun EditDialog(
+    title: String,
+    initial: String,
+    onRename: (String) -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var value by remember { mutableStateOf(TextFieldValue(initial)) }
+    var arming by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, fontFamily = Grotesk) },
+        text = {
+            Column {
+                OutlinedTextField(value = value, onValueChange = { value = it }, singleLine = true)
+                Spacer(Modifier.size(12.dp))
+                if (!arming) {
+                    TextButton(onClick = { arming = true }) { Text("delete", color = Tok.clip) }
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("delete for good?", color = Tok.inkMid, fontFamily = Grotesk, fontSize = 14.sp)
+                        Spacer(Modifier.size(8.dp))
+                        TextButton(onClick = onDelete) { Text("yes", color = Tok.clip) }
+                        TextButton(onClick = { arming = false }) { Text("no") }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { if (value.text.isNotBlank()) onRename(value.text.trim()) }) { Text("save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("cancel") } },
+        containerColor = Tok.bg1,
+    )
+}
+
 /** Single-choice modal — replaces tap-to-cycle. */
 @Composable
 fun <T> PickDialog(

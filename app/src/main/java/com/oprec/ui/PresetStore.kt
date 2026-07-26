@@ -38,6 +38,12 @@ class PresetStore(context: Context) {
         return p
     }
 
+    fun rename(id: String, name: String) {
+        val clean = name.replace("|", "").replace("\n", " ").trim().ifBlank { "custom" }
+        customs = customs.map { if (it.id == id) it.copy(name = clean) else it }
+        save()
+    }
+
     fun delete(id: String) {
         customs = customs.filterNot { it.id == id }
         save()
