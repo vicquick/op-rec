@@ -60,6 +60,12 @@ struct wav_header {
 int capturing = 1;
 int prinfo = 1;
 
+/* OP-Rec live monitoring: -M <card> enables playback of the captured stream on
+   that card (-O <device>, default 0). -1 = off. */
+int mon_card = -1;
+unsigned int mon_device = 0;
+static int mon_warned = 0;
+
 unsigned int capture_sample(FILE *file, unsigned int card, unsigned int device,
                             unsigned int channels, unsigned int rate,
                             enum pcm_format format, unsigned int period_size,
@@ -91,7 +97,8 @@ int main(int argc, char **argv)
 
     if (argc < 2) {
         fprintf(stderr, "Usage: %s {file.wav | --} [-D card] [-d device] [-c channels] "
-                "[-r rate] [-b bits] [-p period_size] [-n n_periods] [-t time_in_seconds]\n\n"
+                "[-r rate] [-b bits] [-p period_size] [-n n_periods] [-t time_in_seconds] "
+                "[-M monitor_card] [-O monitor_device]\n\n"
                 "Use -- for filename to send raw PCM to stdout\n", argv[0]);
         return 1;
     }
@@ -150,6 +157,14 @@ int main(int argc, char **argv)
             argv++;
             if (*argv)
                 capture_time = atoi(*argv);
+        } else if (strcmp(*argv, "-M") == 0) {
+            argv++;
+            if (*argv)
+                mon_card = atoi(*argv);
+        } else if (strcmp(*argv, "-O") == 0) {
+            argv++;
+            if (*argv)
+                mon_device = atoi(*argv);
         }
         if (*argv)
             argv++;
@@ -243,6 +258,34 @@ unsigned int capture_sample(FILE *file, unsigned int card, unsigned int device,
         return 0;
     }
 
+    /* OP-Rec live monitoring: a second PCM opened for playback on the phone, fed
+       from the very same capture buffer. Same rate/format/channels as the input,
+       so there is no conversion and no resampler in the path — just one period of
+       latency. Playback is best-effort: if it can't open, or underruns, capture
+       must never be disturbed (the recording is what matters). */
+    struct pcm *out = NULL;
+    if (mon_card >= 0) {
+        struct pcm_config oc;
+        memset(&oc, 0, sizeof(oc));
+        oc.channels = channels;
+        oc.rate = rate;
+        oc.period_size = period_size;
+        oc.period_count = 2;              /* shallowest safe buffer = lowest latency */
+        oc.format = format;
+        oc.start_threshold = period_size; /* start as soon as one period is queued */
+        oc.stop_threshold = period_size * 2;
+        oc.silence_threshold = 0;
+        out = pcm_open((unsigned int)mon_card, mon_device, PCM_OUT, &oc);
+        if (!out || !pcm_is_ready(out)) {
+            fprintf(stderr, "MON open failed (%s)\n", pcm_get_error(out));
+            if (out) { pcm_close(out); out = NULL; }
+        } else {
+            fprintf(stderr, "MON on: card %d device %u, %u ch %u hz %u bit\n",
+                    mon_card, mon_device, channels, rate, pcm_format_to_bits(format));
+        }
+        fflush(stderr);
+    }
+
     size = pcm_frames_to_bytes(pcm, pcm_get_buffer_size(pcm));
     buffer = malloc(size);
     if (!buffer) {
@@ -278,6 +321,19 @@ unsigned int capture_sample(FILE *file, unsigned int card, unsigned int device,
             fprintf(stderr,"Error capturing sample\n");
             break;
         }
+        /* Monitor first-class: push the frames we just read straight back out.
+           An underrun here is recoverable and must not kill the capture. */
+        if (out) {
+            if (pcm_writei(out, buffer, frames_read) < 0) {
+                if (!mon_warned) {
+                    fprintf(stderr, "MON write error (%s)\n", pcm_get_error(out));
+                    fflush(stderr);
+                    mon_warned = 1;
+                }
+                pcm_stop(out);
+                pcm_prepare(out);
+            }
+        }
         if (meter_s32 && frames_read > 0) {
             int32_t *s = (int32_t *)buffer;
             int64_t maxl = 0, maxr = 0;
@@ -297,6 +353,8 @@ unsigned int capture_sample(FILE *file, unsigned int card, unsigned int device,
     }
 
     free(buffer);
+    if (out)
+        pcm_close(out);
     pcm_close(pcm);
     return total_frames_read;
 }
