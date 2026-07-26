@@ -56,7 +56,9 @@ fun RecordScreen(cap: CaptureController, settings: AppSettings, modifier: Modifi
     ) {
         Box(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                DeviceChip(cap.connected, "OP-XY · ${settings.bitsLabel()} · ${settings.rateLabel()}") { cap.rescan() }
+                val d = cap.device
+                val label = if (d != null) "${d.name} · S${d.bits} · ${rateLabel(d.rate)}" else "no device"
+                DeviceChip(cap.connected, label) { cap.rescan() }
             }
             MonitorButton(
                 on = cap.monitor,
@@ -112,6 +114,10 @@ fun RecordScreen(cap: CaptureController, settings: AppSettings, modifier: Modifi
         }
     }
 }
+
+/** "44,1K" / "48K" from a raw sample rate. */
+private fun rateLabel(rate: Int): String =
+    if (rate % 1000 == 0) "${rate / 1000}K" else "%.1fK".format(rate / 1000f).replace('.', ',')
 
 /** Live monitor toggle. Speaker glyph = streaming to the phone; slash = muted. */
 @Composable

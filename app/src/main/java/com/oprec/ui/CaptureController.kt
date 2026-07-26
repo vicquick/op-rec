@@ -37,6 +37,8 @@ class CaptureController(
 
     var connected by mutableStateOf(false); private set
     var cardIndex by mutableStateOf<Int?>(null); private set
+    /** The connected device + its native capture format (name/rate/bits for the chip). */
+    var device by mutableStateOf<RootTinycapBackend.DeviceInfo?>(null); private set
     var recording by mutableStateOf(false); private set
     var elapsedSec by mutableFloatStateOf(0f); private set
     var pendingName by mutableStateOf<String?>(null)
@@ -59,12 +61,13 @@ class CaptureController(
         backend.onLevel = { l, r -> engine.feed(l, r) }
         scope.launch {
             while (true) {
-                val c = withContext(Dispatchers.IO) { runCatching { backend.detectCard() }.getOrNull() }
-                connected = c != null
-                cardIndex = c
-                engine.external = c != null
+                val d = withContext(Dispatchers.IO) { runCatching { backend.detectDevice() }.getOrNull() }
+                device = d
+                connected = d != null
+                cardIndex = d?.card
+                engine.external = d != null
                 // device yanked mid-record → stop cleanly so the partial take gets keep/discard
-                if (recording && c == null) stopRecord()
+                if (recording && d == null) stopRecord()
                 withContext(Dispatchers.IO) { reconcileMonitor() }
                 delay(1500)
             }
@@ -73,10 +76,10 @@ class CaptureController(
 
     /** Keep a monitor running when connected + idle (idempotent; auto-recovers after USB flaps). */
     private fun reconcileMonitor() {
-        val card = cardIndex
+        val d = device
         if (recording) return
-        if (connected && card != null) {
-            if (backend.mode == RootTinycapBackend.Mode.IDLE) runCatching { backend.startMonitor(card, settings.rate, settings.bits) }
+        if (d != null) {
+            if (backend.mode == RootTinycapBackend.Mode.IDLE) runCatching { backend.startMonitor(d.card, d.rate, d.bits) }
         } else {
             runCatching { backend.stop() }
         }
@@ -84,19 +87,20 @@ class CaptureController(
 
     fun rescan() {
         scope.launch {
-            val c = withContext(Dispatchers.IO) { runCatching { backend.detectCard() }.getOrNull() }
-            connected = c != null; cardIndex = c; engine.external = c != null
+            val d = withContext(Dispatchers.IO) { runCatching { backend.detectDevice() }.getOrNull() }
+            device = d; connected = d != null; cardIndex = d?.card; engine.external = d != null
             withContext(Dispatchers.IO) { reconcileMonitor() }
         }
     }
 
     fun startRecord() {
-        val card = cardIndex ?: return
+        val d = device ?: return
         val ms = System.currentTimeMillis()
         currentTakeId = "take_$ms"
         recStartMs = ms; elapsedSec = 0f; recording = true
         scope.launch(Dispatchers.IO) {
-            runCatching { backend.startRecord(card, "${settings.path}/$currentTakeId/00_raw.wav", settings.rate, settings.bits) }
+            // capture at the device's native format — bit-perfect, per device
+            runCatching { backend.startRecord(d.card, "${settings.path}/$currentTakeId/00_raw.wav", d.rate, d.bits) }
         }
     }
 

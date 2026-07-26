@@ -311,7 +311,10 @@ unsigned int capture_sample(FILE *file, unsigned int card, unsigned int device,
     frames_read = 0;
     /* OP-Rec: stream live per-channel peak levels (0..1) to stderr so the app
        can drive a real-time meter while the WAV is written to `file`. */
-    int meter_s32 = (pcm_format_to_bits(format) == 32) && (channels >= 2);
+    /* meter works for any bit depth so USB devices other than the OP-XY (e.g. the
+       Roland SP-404MKII is S16/48k) still drive the level display. */
+    int meter_bits = pcm_format_to_bits(format);
+    int meter_on = (channels >= 2) && (meter_bits == 16 || meter_bits == 24 || meter_bits == 32);
     int r;
     while (capturing) {
         /* Read ONE period at a time (not the whole ring): finer chunks mean lower
@@ -350,20 +353,28 @@ unsigned int capture_sample(FILE *file, unsigned int card, unsigned int device,
                 pcm_prepare(out);
             }
         }
-        if (meter_s32 && frames_read > 0) {
-            int32_t *s = (int32_t *)buffer;
+        if (meter_on && frames_read > 0) {
             int64_t maxl = 0, maxr = 0;
+            double full;
             unsigned int i;
-            for (i = 0; i < frames_read; i++) {
-                int64_t a = s[i * channels];
-                int64_t b = s[i * channels + 1];
-                if (a < 0) a = -a;
-                if (b < 0) b = -b;
-                if (a > maxl) maxl = a;
-                if (b > maxr) maxr = b;
+            if (meter_bits == 16) {
+                int16_t *s = (int16_t *)buffer;
+                for (i = 0; i < frames_read; i++) {
+                    int64_t a = s[i * channels], b = s[i * channels + 1];
+                    if (a < 0) a = -a; if (b < 0) b = -b;
+                    if (a > maxl) maxl = a; if (b > maxr) maxr = b;
+                }
+                full = 32768.0;
+            } else { /* 24 or 32: samples sit in 32-bit containers */
+                int32_t *s = (int32_t *)buffer;
+                for (i = 0; i < frames_read; i++) {
+                    int64_t a = s[i * channels], b = s[i * channels + 1];
+                    if (a < 0) a = -a; if (b < 0) b = -b;
+                    if (a > maxl) maxl = a; if (b > maxr) maxr = b;
+                }
+                full = 2147483648.0;
             }
-            fprintf(stderr, "LV %.4f %.4f\n",
-                    (double)maxl / 2147483648.0, (double)maxr / 2147483648.0);
+            fprintf(stderr, "LV %.4f %.4f\n", (double)maxl / full, (double)maxr / full);
             fflush(stderr);
         }
     }

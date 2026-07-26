@@ -36,7 +36,7 @@ class RootTinycapBackend(private val context: Context) {
     private val stagedTag = File(context.filesDir, "tinycap.tag")
     @Volatile private var proc: Process? = null
 
-    private companion object { const val BIN_VER = "3" }
+    private companion object { const val BIN_VER = "4" }
 
     /** Run a command as root, collect stdout lines. */
     private fun su(cmd: String): List<String> = try {
@@ -50,14 +50,57 @@ class RootTinycapBackend(private val context: Context) {
 
     fun hasRoot(): Boolean = su("id").any { it.contains("uid=0") }
 
-    /** ALSA card index of the OP-XY / first USB-Audio card, or null. */
-    fun detectCard(): Int? {
+    /** A connected USB-audio capture device + its native format. */
+    data class DeviceInfo(val card: Int, val name: String, val rate: Int, val bits: Int)
+
+    /**
+     * First USB-Audio card with a capture stream, parsed with its NATIVE capture
+     * format (bit-perfect, per device). Works for any class-compliant interface —
+     * OP-XY (S32/44.1k), Roland SP-404MKII (S16/48k), etc.
+     */
+    fun detectDevice(): DeviceInfo? {
         for (line in su("cat /proc/asound/cards")) {
-            if (line.contains("USB-Audio") || line.contains("OP-XY") || line.contains("OPXY")) {
-                Regex("^\\s*(\\d+)\\s+\\[").find(line)?.let { return it.groupValues[1].toInt() }
+            if (!line.contains("USB-Audio")) continue
+            val card = Regex("^\\s*(\\d+)\\s+\\[").find(line)?.groupValues?.get(1)?.toIntOrNull() ?: continue
+            val s0 = su("cat /proc/asound/card$card/stream0")
+            val rawName = s0.firstOrNull()?.substringBefore(" at ")?.trim().orEmpty()
+            var inCapture = false
+            var bits = 0
+            var rate = 0
+            for (raw in s0) {
+                val t = raw.trim()
+                when {
+                    t.startsWith("Capture:") -> inCapture = true
+                    t.startsWith("Playback:") -> inCapture = false
+                }
+                if (!inCapture) continue
+                if (t.startsWith("Format:")) {
+                    val f = t.substringAfter(":").trim()
+                    bits = when {
+                        f.contains("S32") -> 32
+                        f.contains("S24") -> 24
+                        f.contains("S16") -> 16
+                        else -> bits
+                    }
+                }
+                if (t.startsWith("Rates:")) {
+                    // take the highest offered rate for best fidelity
+                    rate = Regex("\\d+").findAll(t).mapNotNull { it.value.toIntOrNull() }.maxOrNull() ?: rate
+                }
             }
+            if (bits == 0 || rate == 0) continue
+            return DeviceInfo(card, cleanName(rawName), rate, bits)
         }
         return null
+    }
+
+    /** Compact model label for the chip: drop the vendor prefix. */
+    private fun cleanName(s: String): String {
+        var n = s
+        for (v in listOf("teenage engineering ", "Teenage Engineering ", "Roland ")) {
+            if (n.startsWith(v, ignoreCase = true)) n = n.substring(v.length)
+        }
+        return n.ifBlank { "usb audio" }
     }
 
     private fun ensureBinary() {
