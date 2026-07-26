@@ -6,16 +6,55 @@ import android.database.sqlite.SQLiteOpenHelper
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** Tiny SQLite cache of peak envelopes (id → float[] BLOB) for instant waveform loads. */
-class WaveDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "oprec.db", null, 1) {
+/**
+ * Tiny SQLite cache: peak envelopes (id → float[] BLOB) for instant waveform loads,
+ * plus loudness analysis per take so opening a take never re-runs ffmpeg (a 6-minute
+ * take costs ~11s to measure). Analysis rows carry the raw file size — if the audio
+ * is replaced, the size changes and the row is ignored, so it self-invalidates.
+ */
+class WaveDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "oprec.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE waves(id TEXT PRIMARY KEY, env BLOB)")
+        createAnalysis(db)
     }
 
+    private fun createAnalysis(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS analysis(" +
+                "id TEXT PRIMARY KEY, size INTEGER, i REAL, tp REAL, lra REAL, thresh REAL)",
+        )
+    }
+
+    // additive — never drop `waves`, the envelopes are expensive to rebuild
     override fun onUpgrade(db: SQLiteDatabase, oldV: Int, newV: Int) {
-        db.execSQL("DROP TABLE IF EXISTS waves")
-        onCreate(db)
+        if (oldV < 2) createAnalysis(db)
+    }
+
+    /** Cached analysis for a take, valid only while the raw file size matches. */
+    fun getAnalysis(id: String, size: Long): MasterEngine.Analysis? = try {
+        readableDatabase.rawQuery(
+            "SELECT i,tp,lra,thresh FROM analysis WHERE id=? AND size=?",
+            arrayOf(id, size.toString()),
+        ).use { c ->
+            if (c.moveToFirst()) {
+                MasterEngine.Analysis(c.getFloat(0), c.getFloat(1), c.getFloat(2), c.getFloat(3))
+            } else {
+                null
+            }
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    fun putAnalysis(id: String, size: Long, a: MasterEngine.Analysis) {
+        try {
+            writableDatabase.execSQL(
+                "INSERT OR REPLACE INTO analysis(id,size,i,tp,lra,thresh) VALUES(?,?,?,?,?,?)",
+                arrayOf<Any>(id, size, a.i, a.tp, a.lra, a.thresh),
+            )
+        } catch (_: Exception) {
+        }
     }
 
     fun get(id: String): FloatArray? = try {
