@@ -2,6 +2,7 @@ package com.oprec.ui
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.oprec.capture.MasterEngine
@@ -42,7 +43,15 @@ class AnalysisController(
 
     private var job: Job? = null
 
-    val fraction: Float get() = if (total <= 0) 0f else done.toFloat() / total
+    // fractional progress (0..1) of each still-running measure, so the overall bar
+    // creeps up smoothly instead of jumping a whole take at a time.
+    private val inFlight = mutableStateMapOf<String, Float>()
+
+    val fraction: Float get() {
+        if (total <= 0) return 0f
+        val partial = inFlight.values.sum()
+        return ((done + partial) / total).coerceIn(0f, 1f)
+    }
 
     /** percent 0..100 for compact readouts. */
     val percent: Int get() = (fraction * 100).toInt()
@@ -59,6 +68,7 @@ class AnalysisController(
         running = true
         summary = null
         done = 0
+        inFlight.clear()
         total = pending.size
         currentName = pending.first().name.ifBlank { "untitled" }
         val gate = Semaphore(WORKERS)
@@ -67,11 +77,15 @@ class AnalysisController(
             val results = pending.map { t ->
                 async(Dispatchers.IO) {
                     gate.withPermit {
+                        withContext(Dispatchers.Main) { inFlight[t.id] = 0f }
                         val a = runCatching {
-                            MasterEngine.measure("${settings.path}/${t.id}/00_raw.wav", t.id)
+                            MasterEngine.measure("${settings.path}/${t.id}/00_raw.wav", t.id, t.durSec) { p ->
+                                inFlight[t.id] = p
+                            }
                         }.getOrNull()
                         if (a != null) waveDb.putAnalysis(t.id, t.sizeBytes, a)
                         withContext(Dispatchers.Main) {
+                            inFlight.remove(t.id)
                             done++
                             currentName = t.name.ifBlank { "untitled" }
                         }

@@ -119,7 +119,7 @@ object MasterEngine {
             val p = runCatching { ProcessBuilder("su", "-c", full).redirectErrorStream(true).start() }.getOrNull()
             if (p != null) {
                 while (p.isAlive) {
-                    Thread.sleep(180)
+                    Thread.sleep(120)
                     val us = sh("grep -a out_time_us '$prog' 2>/dev/null | tail -1")
                         .firstOrNull()?.substringAfter("=")?.trim()?.toLongOrNull()
                     if (us != null) onProgress!!((us / (durSec * 1_000_000f)).coerceIn(0f, 0.99f))
