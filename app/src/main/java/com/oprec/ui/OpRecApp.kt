@@ -54,7 +54,8 @@ fun OpRecApp() {
     val settings = remember { AppSettings(context) }
     val waveDb = remember { WaveDb(context) }
     val pc = remember { PlaybackController(context, scope, waveDb) }
-    val cap = remember { CaptureController(context, scope, settings, waveDb) }
+    val setStore = remember { SetStore(context) }
+    val cap = remember { CaptureController(context, scope, settings, waveDb, setStore) }
     val ac = remember { AnalysisController(scope, settings, waveDb) }
     val tc = remember { TakesController(context, scope, settings, waveDb) }
     DisposableEffect(Unit) { onDispose { pc.close(); cap.close(); ac.close() } }
@@ -74,11 +75,12 @@ fun OpRecApp() {
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 val mt = masterTake
                 if (mt != null) {
-                    MasterScreen(mt, settings, pc, waveDb, onBack = { masterTake = null })
+                    // when a device set is active, its LUFS is the master's default target
+                    MasterScreen(mt, settings, pc, waveDb, defaultLufs = cap.activeSet?.lufs ?: settings.targetLufs, onBack = { masterTake = null })
                 } else when (screen) {
                     Screen.Record -> RecordScreen(cap, settings)
                     Screen.Library -> LibraryScreen(settings, pc, waveDb, cap, ac, tc, onOpen = { masterTake = it })
-                    Screen.Settings -> SettingsScreen(settings)
+                    Screen.Settings -> SettingsScreen(settings, setStore, cap)
                 }
             }
             StatusStrip(cap, pc, onExpandPlayer = { playerExpanded = true })

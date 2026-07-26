@@ -84,6 +84,7 @@ fun MasterScreen(
     settings: AppSettings,
     pc: PlaybackController,
     waveDb: WaveDb,
+    defaultLufs: Float = settings.targetLufs,
     onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -96,7 +97,7 @@ fun MasterScreen(
     var measureProgress by remember { mutableFloatStateOf(0f) }
     var analyzeNonce by remember { mutableIntStateOf(0) }
     var preset by remember { mutableStateOf("club") }
-    var target by remember { mutableFloatStateOf(settings.targetLufs) }
+    var target by remember { mutableFloatStateOf(defaultLufs) }
     var drive by remember { mutableFloatStateOf(3f) }
     var ceiling by remember { mutableFloatStateOf(-1f) }
     var format by remember { mutableStateOf(settings.format) }

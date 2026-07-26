@@ -32,22 +32,34 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import com.oprec.ui.AppSettings
+import com.oprec.ui.CaptureController
 import com.oprec.ui.DEPTHS
+import com.oprec.ui.DeviceSet
+import com.oprec.ui.EditDialog
 import com.oprec.ui.LUFS_STEPS
 import com.oprec.ui.MicroLabel
 import com.oprec.ui.NameDialog
 import com.oprec.ui.PickDialog
 import com.oprec.ui.RATES
+import com.oprec.ui.SetStore
 import com.oprec.ui.theme.Dseg7
 import com.oprec.ui.theme.Grotesk
 import com.oprec.ui.theme.Tok
 
 private fun rateLbl(r: Int) = if (r % 1000 == 0) "${r / 1000}K" else "%.1fK".format(r / 1000f)
+private val GAIN_STEPS = listOf(0f, 6f, 12f, 18f, 24f, 30f)
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun SettingsScreen(settings: AppSettings, modifier: Modifier = Modifier) {
+fun SettingsScreen(settings: AppSettings, setStore: SetStore, cap: CaptureController, modifier: Modifier = Modifier) {
     var dialog by remember { mutableStateOf<String?>(null) }
+    var editSet by remember { mutableStateOf<DeviceSet?>(null) }
+    var editName by remember { mutableStateOf<DeviceSet?>(null) }
 
     Column(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 26.dp, bottom = 16.dp)) {
@@ -60,6 +72,25 @@ fun SettingsScreen(settings: AppSettings, modifier: Modifier = Modifier) {
             PickRow("bit depth", "S${settings.bits}") { dialog = "bits" }
             ValueRow("backend", "ROOT · ALSA")
 
+            Section("device sets")
+            MicroLabel("amber = active · tap to tune · long-press custom to rename/delete", color = Tok.inkLow, size = 9.sp, tracking = 0.06f, modifier = Modifier.padding(bottom = 10.dp))
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                setStore.all.forEach { s ->
+                    SetChip(
+                        set = s,
+                        active = s.id == cap.activeSet?.id,
+                        onTap = { editSet = s },
+                        onLong = { if (!s.builtin) editName = s },
+                    )
+                }
+                if (cap.connected) {
+                    val d = cap.device
+                    SaveChip {
+                        if (d != null) editSet = setStore.add(d.name, d.rawName, 0f, settings.targetLufs, settings.format)
+                    }
+                }
+            }
+
             Section("master defaults")
             PickRow("target loudness", "${"%.1f".format(settings.targetLufs)} LUFS") { dialog = "lufs" }
             PickRow("format", settings.format.uppercase()) { dialog = "fmt" }
@@ -70,11 +101,28 @@ fun SettingsScreen(settings: AppSettings, modifier: Modifier = Modifier) {
             PickRow("path", settings.path) { dialog = "path" }
 
             MicroLabel(
-                "OP-Rec 0.1 · path a · tinycap + ffmpeg",
+                "OP-Rec 0.2 · path a · tinycap + ffmpeg",
                 color = Tok.inkLow, tracking = 0.14f, align = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 26.dp),
             )
         }
+    }
+
+    editSet?.let { s ->
+        SetEditDialog(
+            set = s,
+            onSave = { gain, lufs, fmt -> setStore.update(s.id, gain, lufs, fmt); editSet = null },
+            onDismiss = { editSet = null },
+        )
+    }
+    editName?.let { s ->
+        EditDialog(
+            title = "device set",
+            initial = s.name,
+            onRename = { setStore.rename(s.id, it); editName = null },
+            onDelete = { setStore.delete(s.id); editName = null },
+            onDismiss = { editName = null },
+        )
     }
 
     when (dialog) {
@@ -83,6 +131,87 @@ fun SettingsScreen(settings: AppSettings, modifier: Modifier = Modifier) {
         "lufs" -> PickDialog("target loudness", LUFS_STEPS, { "%.1f LUFS".format(it) }, settings.targetLufs, { settings.targetLufs = it; settings.persist(); dialog = null }, { dialog = null })
         "fmt" -> PickDialog("format", listOf("mp3", "flac"), { it.uppercase() }, settings.format, { settings.format = it; settings.persist(); dialog = null }, { dialog = null })
         "path" -> NameDialog("storage path", settings.path, onConfirm = { settings.path = it; settings.persist(); dialog = null }, onDismiss = { dialog = null })
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun SetChip(set: DeviceSet, active: Boolean, onTap: () -> Unit, onLong: () -> Unit) {
+    Column(
+        Modifier.clip(RoundedCornerShape(10.dp)).background(if (active) Tok.accent else Tok.bg2)
+            .border(1.dp, if (active) Tok.accent else if (!set.builtin) Tok.accentDim else Tok.line, RoundedCornerShape(10.dp))
+            .combinedClickable(onClick = onTap, onLongClick = onLong)
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // name (may be two lines)
+        set.name.split("\n").forEach { ln ->
+            MicroLabel(ln, color = if (active) Tok.bg0 else Tok.inkHi, size = 11.sp, tracking = 0.08f)
+        }
+        Spacer(Modifier.height(3.dp))
+        MicroLabel(
+            "+${set.gainDb.toInt()}dB · ${"%.0f".format(set.lufs)} LUFS",
+            color = if (active) Tok.bg0 else Tok.inkLow, size = 8.sp, tracking = 0.04f,
+        )
+    }
+}
+
+@Composable
+private fun SaveChip(onClick: () -> Unit) {
+    Box(
+        Modifier.clip(RoundedCornerShape(10.dp)).background(Tok.bg2).border(1.dp, Tok.line, RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        MicroLabel("+ save", color = Tok.inkHi, size = 11.sp, tracking = 0.1f)
+    }
+}
+
+/** Tune a device set: monitor gain + master LUFS + format, all as chip rows. */
+@Composable
+private fun SetEditDialog(set: DeviceSet, onSave: (Float, Float, String) -> Unit, onDismiss: () -> Unit) {
+    var gain by remember { mutableStateOf(set.gainDb) }
+    var lufs by remember { mutableStateOf(set.lufs) }
+    var fmt by remember { mutableStateOf(set.format) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(set.name.replace("\n", " "), fontFamily = Grotesk) },
+        text = {
+            Column {
+                MicroLabel("monitor gain", color = Tok.inkMid, tracking = 0.14f)
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    GAIN_STEPS.forEach { g -> ValueChip("+${g.toInt()}", g == gain) { gain = g } }
+                }
+                Spacer(Modifier.height(16.dp))
+                MicroLabel("target loudness", color = Tok.inkMid, tracking = 0.14f)
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LUFS_STEPS.forEach { l -> ValueChip("${l.toInt()}", l == lufs) { lufs = l } }
+                }
+                Spacer(Modifier.height(16.dp))
+                MicroLabel("format", color = Tok.inkMid, tracking = 0.14f)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ValueChip("MP3", fmt == "mp3") { fmt = "mp3" }
+                    ValueChip("FLAC", fmt == "flac") { fmt = "flac" }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(gain, lufs, fmt) }) { Text("save", color = Tok.accent) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("cancel") } },
+        containerColor = Tok.bg1,
+    )
+}
+
+@Composable
+private fun ValueChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.clip(RoundedCornerShape(50)).background(if (selected) Tok.accent else Tok.bg2)
+            .border(1.dp, if (selected) Tok.accent else Tok.line, RoundedCornerShape(50))
+            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp),
+    ) {
+        MicroLabel(label, color = if (selected) Tok.bg0 else Tok.inkMid, size = 10.sp, tracking = 0.08f)
     }
 }
 

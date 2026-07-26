@@ -57,8 +57,10 @@ fun RecordScreen(cap: CaptureController, settings: AppSettings, modifier: Modifi
         Box(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                 val d = cap.device
-                // display may carry a '\n' for a 2-line device name (e.g. Touch 2)
-                val label = if (d != null) "${d.display} · S${d.bits} · ${rateLabel(d.rate)}" else "no device"
+                // the active set names the device (may carry '\n' for a 2-line name); the
+                // vendor-stripped device name is the fallback when no set matches
+                val name = cap.activeSet?.name ?: d?.name
+                val label = if (d != null) "$name · S${d.bits} · ${rateLabel(d.rate)}" else "no device"
                 DeviceChip(cap.connected, label) { cap.rescan() }
             }
             MonitorButton(

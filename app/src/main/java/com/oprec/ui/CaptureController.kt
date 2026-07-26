@@ -31,6 +31,7 @@ class CaptureController(
     private val scope: CoroutineScope,
     private val settings: AppSettings,
     private val waveDb: WaveDb,
+    private val setStore: SetStore,
 ) {
     val engine = MeterEngine()
     private val backend = RootTinycapBackend(context)
@@ -39,6 +40,8 @@ class CaptureController(
     var cardIndex by mutableStateOf<Int?>(null); private set
     /** The connected device + its native capture format (name/rate/bits for the chip). */
     var device by mutableStateOf<RootTinycapBackend.DeviceInfo?>(null); private set
+    /** The device set matching the connected device — drives chip label, monitor gain, master LUFS. */
+    var activeSet by mutableStateOf<DeviceSet?>(null); private set
     var recording by mutableStateOf(false); private set
     var elapsedSec by mutableFloatStateOf(0f); private set
     var pendingName by mutableStateOf<String?>(null)
@@ -66,7 +69,8 @@ class CaptureController(
                 connected = d != null
                 cardIndex = d?.card
                 engine.external = d != null
-                backend.setMonitorGain(d?.monitorGainDb ?: 0f)
+                activeSet = d?.let { setStore.matching(it.rawName) }
+                backend.setMonitorGain(activeSet?.gainDb ?: 0f)
                 // device yanked mid-record → stop cleanly so the partial take gets keep/discard
                 if (recording && d == null) stopRecord()
                 withContext(Dispatchers.IO) { reconcileMonitor() }
@@ -90,7 +94,8 @@ class CaptureController(
         scope.launch {
             val d = withContext(Dispatchers.IO) { runCatching { backend.detectDevice() }.getOrNull() }
             device = d; connected = d != null; cardIndex = d?.card; engine.external = d != null
-            backend.setMonitorGain(d?.monitorGainDb ?: 0f)
+            activeSet = d?.let { setStore.matching(it.rawName) }
+            backend.setMonitorGain(activeSet?.gainDb ?: 0f)
             withContext(Dispatchers.IO) { reconcileMonitor() }
         }
     }
