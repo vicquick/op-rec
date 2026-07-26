@@ -103,18 +103,18 @@ class CaptureController(
         if (id != null) {
             if (name.isNotBlank()) scope.launch(Dispatchers.IO) { runCatching { TakesRepo.rename(settings.path, id, name) } }
             prewarm(id)
-            if (settings.auto) autoMaster(id)
+            if (settings.auto) autoMaster(id, name)
         }
         takesVersion++
     }
 
     /** auto-master on stop: master to the Settings target/format (club-ish drive). */
-    private fun autoMaster(id: String) {
+    private fun autoMaster(id: String, name: String) {
         scope.launch(Dispatchers.IO) {
             runCatching {
                 val dir = "${settings.path}/$id"
                 val a = MasterEngine.measure("$dir/00_raw.wav")
-                MasterEngine.render("$dir/00_raw.wav", dir, MasterEngine.Params(settings.targetLufs, 2f, -1f, settings.format), a, settings.keep, false)
+                MasterEngine.render("$dir/00_raw.wav", dir, MasterEngine.slug(name, id), MasterEngine.Params(settings.targetLufs, 2f, -1f, settings.format), a, settings.keep, false)
             }
         }
     }

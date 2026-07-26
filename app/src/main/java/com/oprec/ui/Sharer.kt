@@ -9,11 +9,11 @@ import java.io.File
 
 /** Share a take's rendered master via FileProvider (root-copy into app cache first). */
 object Sharer {
-    suspend fun share(context: Context, takeDir: String, fmt: String, name: String) {
+    suspend fun share(context: Context, srcPath: String, fmt: String, name: String) {
         val cache = File(context.cacheDir, "share.$fmt")
         val ok = withContext(Dispatchers.IO) {
             runCatching {
-                ProcessBuilder("su", "-c", "cp '$takeDir/05_master.$fmt' '${cache.absolutePath}' && chmod 0644 '${cache.absolutePath}'")
+                ProcessBuilder("su", "-c", "cp '$srcPath' '${cache.absolutePath}' && chmod 0644 '${cache.absolutePath}'")
                     .start().waitFor()
                 cache.exists() && cache.length() > 0
             }.getOrDefault(false)

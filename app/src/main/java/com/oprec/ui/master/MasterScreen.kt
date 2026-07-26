@@ -94,7 +94,11 @@ fun MasterScreen(
     var trimEnd by remember { mutableFloatStateOf(1f) }
     var rendering by remember { mutableStateOf(false) }
     var renderMsg by remember { mutableStateOf<String?>(null) }
-    var rendered by remember { mutableStateOf(false) }
+    var versions by remember { mutableStateOf<List<MasterEngine.MasterVersion>>(emptyList()) }
+    var selVer by remember { mutableStateOf<Int?>(null) }
+    var deleteVer by remember { mutableStateOf<MasterEngine.MasterVersion?>(null) }
+    val rendered = versions.isNotEmpty()
+    val stem = remember(take.id, take.name) { MasterEngine.slug(take.name, take.id) }
     val env = remember(take.id) { waveDb.get(take.id) }
     val presetStore = remember { PresetStore(context) }
     var savingPreset by remember { mutableStateOf(false) }
@@ -102,13 +106,41 @@ fun MasterScreen(
     fun applyP(p: Preset) { preset = p.id; target = p.lufs; drive = p.drive; ceiling = p.ceil }
 
     LaunchedEffect(take.id, analyzeNonce) {
-        measuring = true
-        val a = withContext(Dispatchers.IO) { runCatching { MasterEngine.measure(rawPath) }.getOrNull() }
+        // cached analysis makes opening a take instant; a tap on the card (analyzeNonce)
+        // forces a fresh measure. Cache self-invalidates when the raw file size changes.
+        val cached = if (analyzeNonce == 0) {
+            withContext(Dispatchers.IO) { waveDb.getAnalysis(take.id, take.sizeBytes) }
+        } else {
+            null
+        }
+        measuring = cached == null
+        val a = cached ?: withContext(Dispatchers.IO) {
+            runCatching { MasterEngine.measure(rawPath, take.id) }.getOrNull()
+                ?.also { waveDb.putAnalysis(take.id, take.sizeBytes, it) }
+        }
         analysis = a
         measuring = false
         val pid = if (a != null && a.i > -9f) "mellow" else "club"
         presetStore.find(pid)?.let { applyP(it) }
-        rendered = withContext(Dispatchers.IO) { masterExists("${settings.path}/${take.id}/05_master.$format") }
+    }
+
+    // versions load independently of the (slow) analysis, so an existing master is
+    // instantly listed + playable — no waiting on ffmpeg loudnorm.
+    LaunchedEffect(take.id) {
+        val (vs, def) = withContext(Dispatchers.IO) {
+            MasterEngine.listMasters(takeDir) to MasterEngine.defaultMaster(takeDir)
+        }
+        versions = vs
+        selVer = def?.version
+    }
+
+    // selecting a version IS setting this take's default — persist it with the take
+    fun selectVersion(v: MasterEngine.MasterVersion) {
+        selVer = v.version
+        scope.launch {
+            withContext(Dispatchers.IO) { MasterEngine.writeDefaultVersion(takeDir, v.version) }
+        }
+        pc.playMasterVersion(take, v.path, v.version)
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -128,9 +160,10 @@ fun MasterScreen(
                 MicroLabel("master · ${settings.rateLabel()} / ${settings.bitsLabel()}", color = Tok.inkLow, size = 10.sp, tracking = 0.12f, modifier = Modifier.padding(top = 3.dp))
             }
             if (rendered) {
+                val shareV = versions.firstOrNull { it.version == selVer } ?: versions.lastOrNull()
                 Box(
                     Modifier.clip(RoundedCornerShape(6.dp)).background(Tok.bg2).border(1.dp, Tok.line, RoundedCornerShape(6.dp))
-                        .clickable { scope.launch { Sharer.share(context, takeDir, format, take.name) } }
+                        .clickable { shareV?.let { v -> scope.launch { Sharer.share(context, v.path, v.format, take.name) } } }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 ) { MicroLabel("share", color = Tok.accent, tracking = 0.12f) }
             }
@@ -194,11 +227,34 @@ fun MasterScreen(
             }
             Spacer(Modifier.height(22.dp))
 
+            // master versions — pick which one the master button plays
+            if (versions.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    MicroLabel("master versions", color = Tok.inkMid, tracking = 0.16f)
+                    MicroLabel("long-press to delete", color = Tok.inkLow, size = 9.sp, tracking = 0.06f)
+                }
+                Spacer(Modifier.height(4.dp))
+                MicroLabel("amber = this take's default", color = Tok.inkLow, size = 9.sp, tracking = 0.06f)
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    versions.forEach { v ->
+                        VersionChip(
+                            label = if (v.version == 0) "orig · ${v.format}" else "v${v.version} · ${v.format}",
+                            selected = v.version == selVer,
+                            onSelect = { selectVersion(v) },
+                            onLong = { deleteVer = v },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+
             // A/B
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Ab("play raw", Modifier.weight(1f)) { pc.toggle(take, settings.path) }
-                Ab(if (rendered) "play master" else "master n/a", Modifier.weight(1f), enabled = rendered) {
-                    if (rendered) pc.playMaster(take, settings.path, format)
+                Ab("play raw", Modifier.weight(1f)) { pc.playRaw(take, settings.path) }
+                val playV = versions.firstOrNull { it.version == selVer } ?: versions.lastOrNull()
+                Ab(if (playV != null) "play master" else "master n/a", Modifier.weight(1f), enabled = playV != null) {
+                    playV?.let { pc.playMasterVersion(take, it.path, it.version) }
                 }
             }
             Spacer(Modifier.height(16.dp))
@@ -214,13 +270,21 @@ fun MasterScreen(
                         rendering = true; renderMsg = "rendering…"
                         val trim = if (trimStart > 0.001f || trimEnd < 0.999f) Pair(trimStart * take.durSec, trimEnd * take.durSec) else null
                         scope.launch {
-                            val ok = withContext(Dispatchers.IO) {
+                            val ver = withContext(Dispatchers.IO) {
                                 runCatching {
-                                    MasterEngine.render(rawPath, takeDir, MasterEngine.Params(target, drive, ceiling, format), analysis, settings.keep, clean, trim)
-                                }.getOrDefault(false)
+                                    MasterEngine.render(rawPath, takeDir, stem, MasterEngine.Params(target, drive, ceiling, format), analysis, settings.keep, clean, trim)
+                                }.getOrDefault(-1)
                             }
-                            rendering = false; rendered = ok
-                            renderMsg = if (ok) "done · 05_master.$format" else "render failed — check ffmpeg"
+                            rendering = false
+                            if (ver > 0) {
+                                // a fresh render becomes this take's default
+                                versions = withContext(Dispatchers.IO) {
+                                    MasterEngine.writeDefaultVersion(takeDir, ver)
+                                    MasterEngine.listMasters(takeDir)
+                                }
+                                selVer = ver
+                            }
+                            renderMsg = if (ver > 0) "done · ${stem}_master${ver}.$format" else "render failed — check ffmpeg"
                         }
                     },
                 contentAlignment = Alignment.Center,
@@ -252,12 +316,48 @@ fun MasterScreen(
             containerColor = Tok.bg1,
         )
     }
+    deleteVer?.let { v ->
+        val vlabel = if (v.version == 0) "orig" else "v${v.version}"
+        AlertDialog(
+            onDismissRequest = { deleteVer = null },
+            title = { Text("delete master", fontFamily = Grotesk) },
+            text = { Text("delete master $vlabel · ${v.format}?", color = Tok.inkMid, fontFamily = Grotesk) },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        versions = withContext(Dispatchers.IO) {
+                            MasterEngine.deleteMaster(v.path)
+                            MasterEngine.listMasters(takeDir)
+                        }
+                        // deleting the default hands the role to the newest survivor
+                        if (selVer == v.version) {
+                            val fallback = versions.maxByOrNull { it.version }?.version
+                            selVer = fallback
+                            withContext(Dispatchers.IO) {
+                                if (fallback != null) MasterEngine.writeDefaultVersion(takeDir, fallback)
+                            }
+                        }
+                        deleteVer = null
+                    }
+                }) { Text("delete", color = Tok.clip) }
+            },
+            dismissButton = { TextButton(onClick = { deleteVer = null }) { Text("cancel") } },
+            containerColor = Tok.bg1,
+        )
+    }
 }
 
-private fun masterExists(path: String): Boolean = try {
-    ProcessBuilder("su", "-c", "stat -c %s '$path' 2>/dev/null").redirectErrorStream(true)
-        .start().inputStream.bufferedReader().readText().trim().toLongOrNull()?.let { it > 1000L } ?: false
-} catch (e: Exception) { false }
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun VersionChip(label: String, selected: Boolean, onSelect: () -> Unit, onLong: () -> Unit) {
+    Box(
+        Modifier.clip(RoundedCornerShape(50)).background(if (selected) Tok.accent else Tok.bg2)
+            .border(1.dp, if (selected) Tok.accent else Tok.line, RoundedCornerShape(50))
+            .combinedClickable(onClick = onSelect, onLongClick = onLong).padding(horizontal = 14.dp, vertical = 8.dp),
+    ) {
+        MicroLabel(label, color = if (selected) Tok.bg0 else Tok.inkMid, tracking = 0.1f)
+    }
+}
 
 @Composable
 private fun AnalysisCard(measuring: Boolean, a: MasterEngine.Analysis?, target: Float, onRetry: () -> Unit) {

@@ -29,7 +29,7 @@ object TakesRepo {
             "for d in $dir/take_*; do w=\"\$d/00_raw.wav\"; [ -f \"\$w\" ] || continue; " +
                 "sz=\$(stat -c %s \"\$w\" 2>/dev/null); nm=\$(cat \"\$d/name.txt\" 2>/dev/null); " +
                 "hd=\$(dd if=\"\$w\" bs=44 count=1 2>/dev/null | base64); " +
-                "m=0; ls \"\$d\"/05_master.* >/dev/null 2>&1 && m=1; " +
+                "m=0; for f in \"\$d\"/*_master*.mp3 \"\$d\"/*_master*.flac \"\$d\"/05_master.*; do [ -f \"\$f\" ] && m=1; done; " +
                 "echo \"\$(basename \$d)|\$sz|\$hd|\$m|\$nm\"; done"
         return su(cmd).mapNotNull { line ->
             val parts = line.split("|")

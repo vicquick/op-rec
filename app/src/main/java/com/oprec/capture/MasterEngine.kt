@@ -19,6 +19,50 @@ object MasterEngine {
     data class Analysis(val i: Float, val tp: Float, val lra: Float, val thresh: Float)
     data class Params(val targetLufs: Float, val drive: Float, val ceiling: Float, val format: String)
 
+    /** One rendered master on disk: <slug>_master<version>.<format>. */
+    data class MasterVersion(val version: Int, val format: String, val path: String, val fileName: String)
+
+    /** Filesystem-safe stem from a take's display name; falls back to the folder id. */
+    fun slug(name: String, fallback: String): String {
+        fun clean(s: String) = s.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+        return clean(name).ifBlank { clean(fallback).ifBlank { "take" } }
+    }
+
+    /** All mastered versions in a take dir, oldest→newest. Legacy 05_master.* folds in as v0. */
+    fun listMasters(takeDir: String): List<MasterVersion> {
+        val re = Regex("_master(\\d+)\\.(mp3|flac)$")
+        val legacy = Regex("^05_master\\.(mp3|flac)$")
+        return sh("ls -1 '$takeDir' 2>/dev/null").mapNotNull { raw ->
+            val f = raw.trim()
+            re.find(f)?.let { MasterVersion(it.groupValues[1].toInt(), it.groupValues[2], "$takeDir/$f", f) }
+                ?: legacy.find(f)?.let { MasterVersion(0, it.groupValues[1], "$takeDir/$f", f) }
+        }.sortedBy { it.version }
+    }
+
+    private fun nextVersion(takeDir: String): Int =
+        (listMasters(takeDir).maxOfOrNull { it.version } ?: 0) + 1
+
+    fun deleteMaster(path: String) { sh("rm -f '$path'") }
+
+    // The take's chosen default master — the version highlighted amber in the master
+    // screen. Persisted next to the audio (like name.txt) so it travels with the take.
+    private const val DEFAULT_FILE = "master_default.txt"
+
+    fun readDefaultVersion(takeDir: String): Int? =
+        sh("cat '$takeDir/$DEFAULT_FILE' 2>/dev/null").firstOrNull()?.trim()?.toIntOrNull()
+
+    fun writeDefaultVersion(takeDir: String, version: Int) {
+        sh("echo $version > '$takeDir/$DEFAULT_FILE'")
+    }
+
+    /** The version a take plays by default: its saved pick, else the newest render. */
+    fun defaultMaster(takeDir: String): MasterVersion? {
+        val all = listMasters(takeDir)
+        if (all.isEmpty()) return null
+        val pick = readDefaultVersion(takeDir)
+        return all.firstOrNull { it.version == pick } ?: all.maxByOrNull { it.version }
+    }
+
     private fun ff(args: String): List<String> = sh("ffmpeg -hide_banner -nostats $args")
 
     private fun sh(cmd: String): List<String> {
@@ -44,13 +88,18 @@ object MasterEngine {
         return null
     }
 
-    fun measure(rawPath: String): Analysis? {
+    /**
+     * @param tag makes the loudnorm scratch file unique — several measures can run
+     * concurrently (analyse-all) and must not clobber each other's JSON.
+     */
+    fun measure(rawPath: String, tag: String = "single"): Analysis? {
         // loudnorm prints its JSON on STDERR. Capturing su's merged stderr stream directly is
         // unreliable on KernelSU (its su -c can allocate a PTY / buffer oddly, swallowing the
         // block) — which made analysis silently fail every time. Instead redirect the JSON to a
         // file inside the shell and read that back: bulletproof regardless of how su pipes.
         // -ignore_length tolerates unfinalised WAV headers (data_sz=0 after a USB-yank stop).
-        val tmp = "/data/local/tmp/oprec_loudnorm.json"
+        val safeTag = tag.replace(Regex("[^A-Za-z0-9_]"), "_")
+        val tmp = "/data/local/tmp/oprec_loudnorm_$safeTag.json"
         sh("ffmpeg -hide_banner -nostats -ignore_length 1 -i '$rawPath' " +
             "-af loudnorm=print_format=json -f null - >/dev/null 2>'$tmp'")
         val out = sh("cat '$tmp' 2>/dev/null; rm -f '$tmp'")
@@ -81,26 +130,28 @@ object MasterEngine {
      * keep → also leaves 04_master.wav. clean → prepends the de-pocket stage.
      * Writes manifest.json. Returns success.
      */
-    fun render(rawPath: String, takeDir: String, p: Params, a: Analysis?, keep: Boolean, clean: Boolean, trim: Pair<Float, Float>? = null): Boolean {
+    fun render(rawPath: String, takeDir: String, slug: String, p: Params, a: Analysis?, keep: Boolean, clean: Boolean, trim: Pair<Float, Float>? = null): Int {
         val base = masterChain(p, a)
         var chain = if (clean) "$DEPOCKET,$base" else base
         if (trim != null) chain = "atrim=start=${trim.first}:end=${trim.second},asetpts=PTS-STARTPTS,$chain"
+        val ver = nextVersion(takeDir)
+        val fileName = "${slug}_master${ver}.${p.format}"
         val mid = "$takeDir/04_master.wav"
-        val out = "$takeDir/05_master.${p.format}"
+        val out = "$takeDir/$fileName"
         // 1) apply chain → 24-bit wav master (-ignore_length tolerates unfinalised headers)
         ff("-y -ignore_length 1 -i '$rawPath' -af '$chain' -c:a pcm_s24le '$mid'")
         // 2) encode deliverable
         val enc = if (p.format == "flac") "-c:a flac" else "-c:a libmp3lame -b:a 320k"
         ff("-y -i '$mid' $enc '$out'")
         val ok = sizeOf(out) > 1000L
-        if (ok) writeManifest(takeDir, p, a, clean)
+        if (ok) writeManifest(takeDir, fileName, ver, p, a, clean)
         if (!keep) sh("rm -f '$mid'")
-        return ok
+        return if (ok) ver else -1
     }
 
-    private fun writeManifest(takeDir: String, p: Params, a: Analysis?, clean: Boolean) {
+    private fun writeManifest(takeDir: String, fileName: String, ver: Int, p: Params, a: Analysis?, clean: Boolean) {
         val inJson = if (a != null) "{\"i\":${a.i},\"tp\":${a.tp},\"lra\":${a.lra}}" else "null"
-        val json = "{\"master\":\"05_master.${p.format}\",\"target\":${p.targetLufs}," +
+        val json = "{\"master\":\"$fileName\",\"version\":$ver,\"target\":${p.targetLufs}," +
             "\"drive\":${p.drive},\"ceiling\":${p.ceiling},\"format\":\"${p.format}\"," +
             "\"clean\":$clean,\"in\":$inJson}"
         val b64 = Base64.encodeToString(json.toByteArray(), Base64.NO_WRAP)
