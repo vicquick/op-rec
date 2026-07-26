@@ -34,8 +34,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.AlertDialog
+import com.oprec.ui.CompactField
 import androidx.compose.material3.TextButton
 import com.oprec.ui.AppSettings
 import com.oprec.ui.CaptureController
@@ -55,12 +55,13 @@ import com.oprec.ui.theme.Tok
 private fun rateLbl(r: Int) = if (r % 1000 == 0) "${r / 1000}K" else "%.1fK".format(r / 1000f)
 private val GAIN_STEPS = listOf(0f, 6f, 12f, 18f, 24f, 30f)
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun SettingsScreen(settings: AppSettings, setStore: SetStore, cap: CaptureController, modifier: Modifier = Modifier) {
     var dialog by remember { mutableStateOf<String?>(null) }
     var editSet by remember { mutableStateOf<DeviceSet?>(null) }
     var editName by remember { mutableStateOf<DeviceSet?>(null) }
+    var newSet by remember { mutableStateOf(false) }
 
     Column(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 26.dp, bottom = 16.dp)) {
@@ -73,28 +74,47 @@ fun SettingsScreen(settings: AppSettings, setStore: SetStore, cap: CaptureContro
             PickRow("bit depth", "S${settings.bits}") { dialog = "bits" }
             ValueRow("backend", "ROOT · ALSA")
 
-            Section("device sets")
-            MicroLabel("amber = active · tap to tune · long-press custom to rename/delete", color = Tok.inkLow, size = 9.sp, tracking = 0.06f, modifier = Modifier.padding(bottom = 10.dp))
-            // 3 chips per row, wrapping — no sideways scroll
-            FlowRow(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                maxItemsInEachRow = 3,
-            ) {
-                setStore.all.forEach { s ->
-                    SetChip(
-                        set = s,
-                        active = s.id == cap.activeSet?.id,
-                        modifier = Modifier.weight(1f),
-                        onTap = { editSet = s },
-                        onLong = { if (!s.builtin) editName = s },
-                    )
+            // section header with a small + flush top-right → new-set modal
+            Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                MicroLabel("device sets", color = Tok.inkLow, tracking = 0.18f)
+                Spacer(Modifier.weight(1f))
+                Box(
+                    Modifier.size(24.dp).clip(RoundedCornerShape(7.dp)).background(Tok.bg2)
+                        .border(1.dp, Tok.line, RoundedCornerShape(7.dp))
+                        .clickable { newSet = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    // drawn cross — Text "+" sits off-center from font metrics
+                    androidx.compose.foundation.Canvas(Modifier.size(9.dp)) {
+                        val sw = 1.5.dp.toPx()
+                        val c = size.width / 2f
+                        drawLine(Tok.inkMid, androidx.compose.ui.geometry.Offset(c, 0f), androidx.compose.ui.geometry.Offset(c, size.height), sw, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                        drawLine(Tok.inkMid, androidx.compose.ui.geometry.Offset(0f, c), androidx.compose.ui.geometry.Offset(size.width, c), sw, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    }
                 }
-                if (cap.connected) {
-                    val d = cap.device
-                    SaveChip(Modifier.weight(1f)) {
-                        if (d != null) editSet = setStore.add(d.name, d.rawName, 0f, settings.targetLufs, settings.format)
+            }
+            MicroLabel("amber = active · tap to tune · long-press to rename/delete", color = Tok.inkLow, size = 9.sp, tracking = 0.06f, modifier = Modifier.padding(bottom = 10.dp))
+            // grid of 3 per row; a trailing partial row is centered at the same
+            // cell width (half-weight spacers), so 2 cells sit neatly under 3
+            run {
+                val sets = setStore.all
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    sets.indices.chunked(3).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val pad = (3 - row.size) / 2f
+                            if (pad > 0f) Spacer(Modifier.weight(pad))
+                            row.forEach { idx ->
+                                val s = sets[idx]
+                                SetChip(
+                                    set = s,
+                                    active = s.id == cap.activeSet?.id,
+                                    modifier = Modifier.weight(1f),
+                                    onTap = { editSet = s },
+                                    onLong = { editName = s },
+                                )
+                            }
+                            if (pad > 0f) Spacer(Modifier.weight(pad))
+                        }
                     }
                 }
             }
@@ -109,13 +129,25 @@ fun SettingsScreen(settings: AppSettings, setStore: SetStore, cap: CaptureContro
             PickRow("path", settings.path) { dialog = "path" }
 
             MicroLabel(
-                "OP-Rec 0.2 · path a · tinycap + ffmpeg",
+                "OP-Rec 0.2.1 · tinycap + ffmpeg",
                 color = Tok.inkLow, tracking = 0.14f, align = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 26.dp),
             )
         }
     }
 
+    if (newSet) {
+        NewSetDialog(
+            prefillName = cap.device?.name ?: "",
+            prefillMatch = cap.device?.rawName ?: "",
+            alsaNow = listOfNotNull(cap.device?.rawName),
+            onCreate = { name, match ->
+                newSet = false
+                editSet = setStore.add(name, match, 0f, settings.targetLufs, settings.format)
+            },
+            onDismiss = { newSet = false },
+        )
+    }
     editSet?.let { s ->
         SetEditDialog(
             set = s,
@@ -130,6 +162,7 @@ fun SettingsScreen(settings: AppSettings, setStore: SetStore, cap: CaptureContro
             onRename = { setStore.rename(s.id, it); editName = null },
             onDelete = { setStore.delete(s.id); editName = null },
             onDismiss = { editName = null },
+            canDelete = !s.builtin,
         )
     }
 
@@ -161,18 +194,6 @@ private fun SetChip(set: DeviceSet, active: Boolean, modifier: Modifier = Modifi
             "+${set.gainDb.toInt()}dB · ${"%.0f".format(set.lufs)} LUFS",
             color = if (active) Tok.bg0 else Tok.inkLow, size = 8.sp, tracking = 0.04f,
         )
-    }
-}
-
-@Composable
-private fun SaveChip(modifier: Modifier = Modifier, onClick: () -> Unit) {
-    // compact: only as tall as its text (won't stretch to a tall two-line row)
-    Box(
-        modifier.clip(RoundedCornerShape(10.dp)).background(Tok.bg2).border(1.dp, Tok.line, RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 11.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        MicroLabel("+ save", color = Tok.inkMid, size = 11.sp, tracking = 0.1f)
     }
 }
 
@@ -286,4 +307,55 @@ private fun Switch(on: Boolean, onToggle: () -> Unit) {
                 .background(if (on) Tok.bg0 else Tok.inkMid),
         )
     }
+}
+
+/** Create a device set: name + ALSA match token (prefilled from a connected
+ *  device); gain/LUFS/format tuning opens right after in SetEditDialog. */
+@Composable
+private fun NewSetDialog(
+    prefillName: String,
+    prefillMatch: String,
+    alsaNow: List<String>,
+    onCreate: (String, String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by remember { mutableStateOf(prefillName) }
+    var match by remember { mutableStateOf(prefillMatch) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("new device set", fontFamily = Grotesk) },
+        text = {
+            Column {
+                MicroLabel("name", color = Tok.inkMid, tracking = 0.14f)
+                Spacer(Modifier.height(6.dp))
+                CompactField(name, { name = it })
+                Spacer(Modifier.height(14.dp))
+                MicroLabel("device match (alsa name contains)", color = Tok.inkMid, tracking = 0.14f)
+                Spacer(Modifier.height(6.dp))
+                CompactField(match, { match = it })
+                if (alsaNow.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    MicroLabel("seen by alsa now — tap to use", color = Tok.inkLow, size = 9.sp, tracking = 0.06f)
+                    Spacer(Modifier.height(6.dp))
+                    alsaNow.forEach { dev ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                                .background(if (match == dev) Tok.accentDim else Tok.bg2)
+                                .border(1.dp, if (match == dev) Tok.accent else Tok.line, RoundedCornerShape(8.dp))
+                                .clickable { match = dev }
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                        ) {
+                            MicroLabel(dev, color = if (match == dev) Tok.inkHi else Tok.inkMid, size = 10.sp, tracking = 0.06f)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { if (name.isNotBlank()) onCreate(name.trim(), match.trim()) }) { Text("create") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("cancel") } },
+        containerColor = Tok.bg1,
+    )
 }

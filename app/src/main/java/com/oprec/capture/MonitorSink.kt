@@ -101,19 +101,27 @@ class MonitorSink(private val context: Context) {
     }
 
     /**
-     * Apply the makeup gain in place with a tanh SOFT limiter, not a hard clamp:
-     * peaks round off smoothly instead of clipping, so a quiet source (e.g. the
-     * SP-404, peaks ~-16 dBTP) can be pushed +18/+24 dB and still sound clean.
-     * Below the ceiling it's near-linear; near 0 dBFS it saturates gracefully.
+     * Apply the makeup gain in place with a TRANSPARENT soft-knee limiter:
+     * bit-linear below 80% of full scale (zero distortion for normal levels —
+     * a pure tanh bends the whole waveform and audibly fuzzes hot sources like
+     * the Daisy), with a smooth tanh knee only above the threshold so pushed
+     * quiet sources (SP-404 +18 dB) still round off instead of clipping.
      */
+    private fun softKnee(x: Double): Double {
+        val t = 0.8
+        val a = Math.abs(x)
+        if (a <= t) return x
+        return Math.signum(x) * (t + (1.0 - t) * Math.tanh((a - t) / (1.0 - t)))
+    }
+
     private fun applyGain(buf: ByteArray, len: Int) {
         val g = Math.pow(10.0, gainDb / 20.0)
         if (bits == 16) {
             var i = 0
             while (i + 1 < len) {
                 val s = (buf[i].toInt() and 0xff) or (buf[i + 1].toInt() shl 8)
-                val y = Math.tanh(g * (s / 32768.0))
-                val v = (y * 32767.0).toInt()
+                val y = softKnee(g * (s / 32768.0))
+                val v = (y * 32767.0).toInt().coerceIn(-32768, 32767)
                 buf[i] = v.toByte(); buf[i + 1] = (v shr 8).toByte()
                 i += 2
             }
@@ -122,8 +130,8 @@ class MonitorSink(private val context: Context) {
             while (i + 3 < len) {
                 val s = (buf[i].toInt() and 0xff) or ((buf[i + 1].toInt() and 0xff) shl 8) or
                     ((buf[i + 2].toInt() and 0xff) shl 16) or (buf[i + 3].toInt() shl 24)
-                val y = Math.tanh(g * (s / 2147483648.0))
-                val v = (y * 2147483647.0).toInt()
+                val y = softKnee(g * (s / 2147483648.0))
+                val v = (y * 2147483647.0).toLong().coerceIn(-2147483648L, 2147483647L).toInt()
                 buf[i] = v.toByte(); buf[i + 1] = (v shr 8).toByte()
                 buf[i + 2] = (v shr 16).toByte(); buf[i + 3] = (v shr 24).toByte()
                 i += 4

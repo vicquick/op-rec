@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,6 +27,37 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oprec.ui.theme.Grotesk
 import com.oprec.ui.theme.Tok
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+
+
+/** Slim TE-style text input — replaces the tall material OutlinedTextField. */
+@Composable
+fun CompactField(value: TextFieldValue, onValue: (TextFieldValue) -> Unit, modifier: Modifier = Modifier) {
+    BasicTextField(
+        value = value, onValueChange = onValue, singleLine = true,
+        textStyle = TextStyle(color = Tok.inkHi, fontSize = 14.sp, fontFamily = Grotesk),
+        cursorBrush = SolidColor(Tok.accent),
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Tok.bg2)
+            .border(1.dp, Tok.line, RoundedCornerShape(8.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    )
+}
+
+@Composable
+fun CompactField(value: String, onValue: (String) -> Unit, modifier: Modifier = Modifier) {
+    BasicTextField(
+        value = value, onValueChange = onValue, singleLine = true,
+        textStyle = TextStyle(color = Tok.inkHi, fontSize = 14.sp, fontFamily = Grotesk),
+        cursorBrush = SolidColor(Tok.accent),
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Tok.bg2)
+            .border(1.dp, Tok.line, RoundedCornerShape(8.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    )
+}
 
 /** Text-entry modal (name a take, edit path, etc). */
 @Composable
@@ -44,7 +74,7 @@ fun NameDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title, fontFamily = Grotesk) },
-        text = { OutlinedTextField(value = value, onValueChange = { value = it }, singleLine = true) },
+        text = { CompactField(value, { value = it }) },
         confirmButton = {
             TextButton(onClick = { if (allowBlank || value.text.isNotBlank()) onConfirm(value.text.trim()) }) { Text(confirmLabel) }
         },
@@ -65,6 +95,7 @@ fun EditDialog(
     onRename: (String) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
+    canDelete: Boolean = true,
 ) {
     var value by remember { mutableStateOf(TextFieldValue(initial)) }
     var arming by remember { mutableStateOf(false) }
@@ -73,9 +104,11 @@ fun EditDialog(
         title = { Text(title, fontFamily = Grotesk) },
         text = {
             Column {
-                OutlinedTextField(value = value, onValueChange = { value = it }, singleLine = true)
+                CompactField(value, { value = it })
                 Spacer(Modifier.size(12.dp))
-                if (!arming) {
+                if (!canDelete) {
+                    // built-ins: rename only
+                } else if (!arming) {
                     TextButton(onClick = { arming = true }) { Text("delete", color = Tok.clip) }
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {

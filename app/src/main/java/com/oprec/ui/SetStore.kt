@@ -31,11 +31,31 @@ class SetStore(context: Context) {
     private val builtins = listOf(
         DeviceSet("op-xy", "OP-XY", "OP-XY", 0f, -9f, "mp3", true),
         DeviceSet("sp404", "SP-404 MK2", "SP-404", 18f, -9f, "mp3", true),
-        DeviceSet("microfreak", "MicroFreak", "MicroFreak", 6f, -9f, "mp3", true),
-        DeviceSet("touch2", "synthux academy\nTouch 2", "Daisy", 6f, -9f, "mp3", true),
+        // Touch 2 streams full-scale digital over USB — no makeup gain needed
+        DeviceSet("touch2", "Touch 2", "Daisy", 0f, -9f, "mp3", true),
     )
 
     var sets by mutableStateOf(load()); private set
+
+    init {
+        // one-time: pre-USB-firmware Touch 2 gains (+6 default, +30 hand-cranked
+        // against the old quiet path) are way too hot for the digital-level USB
+        // stream — reset to unity; also shorten the old two-line name
+        if (!sp.getBoolean("mig_touch2_v2", false)) {
+            sp.edit().putBoolean("mig_touch2_v2", true).apply()
+            if (sets.any { it.id == "touch2" }) {
+                sets = sets.map {
+                    if (it.id == "touch2") it.copy(gainDb = 0f, name = "Touch 2") else it
+                }
+                save()
+            }
+        }
+        // MicroFreak is USB-MIDI only (no audio interface) — set removed
+        if (sets.any { it.id == "microfreak" }) {
+            sets = sets.filterNot { it.id == "microfreak" }
+            save()
+        }
+    }
 
     val all: List<DeviceSet> get() = sets
 

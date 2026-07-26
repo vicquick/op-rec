@@ -71,33 +71,44 @@ class RootTinycapBackend(private val context: Context) {
         for (line in su("cat /proc/asound/cards")) {
             if (!line.contains("USB-Audio")) continue
             val card = Regex("^\\s*(\\d+)\\s+\\[").find(line)?.groupValues?.get(1)?.toIntOrNull() ?: continue
-            val s0 = su("cat /proc/asound/card$card/stream0")
-            val rawName = s0.firstOrNull()?.substringBefore(" at ")?.trim().orEmpty()
-            var inCapture = false
-            var bits = 0
-            var rate = 0
-            for (raw in s0) {
-                val t = raw.trim()
-                when {
-                    t.startsWith("Capture:") -> inCapture = true
-                    t.startsWith("Playback:") -> inCapture = false
-                }
-                if (!inCapture) continue
-                if (t.startsWith("Format:")) {
-                    val f = t.substringAfter(":").trim()
-                    bits = when {
-                        f.contains("S32") -> 32
-                        f.contains("S24") -> 24
-                        f.contains("S16") -> 16
-                        else -> bits
+            // Any generic class-compliant interface: scan every stream file, not
+            // just stream0 — some devices expose capture on stream1+ (stream0 is
+            // playback-only). First stream with a capture format wins.
+            val streams = su("ls -1 /proc/asound/card$card/")
+                .map { it.trim() }
+                .filter { it.matches(Regex("stream\\d+")) }
+                .ifEmpty { listOf("stream0") }
+                .sorted()
+            for (stream in streams) {
+                val s0 = su("cat /proc/asound/card$card/$stream")
+                if (s0.isEmpty() || s0.firstOrNull()?.contains("No such file") == true) continue
+                val rawName = s0.firstOrNull()?.substringBefore(" at ")?.trim().orEmpty()
+                var inCapture = false
+                var bits = 0
+                var rate = 0
+                for (raw in s0) {
+                    val t = raw.trim()
+                    when {
+                        t.startsWith("Capture:") -> inCapture = true
+                        t.startsWith("Playback:") -> inCapture = false
+                    }
+                    if (!inCapture) continue
+                    if (t.startsWith("Format:")) {
+                        val f = t.substringAfter(":").trim()
+                        bits = when {
+                            f.contains("S32") -> 32
+                            f.contains("S24") -> 24
+                            f.contains("S16") -> 16
+                            else -> bits
+                        }
+                    }
+                    if (t.startsWith("Rates:")) {
+                        rate = Regex("\\d+").findAll(t).mapNotNull { it.value.toIntOrNull() }.maxOrNull() ?: rate
                     }
                 }
-                if (t.startsWith("Rates:")) {
-                    rate = Regex("\\d+").findAll(t).mapNotNull { it.value.toIntOrNull() }.maxOrNull() ?: rate
-                }
+                if (bits == 0 || rate == 0) continue
+                return DeviceInfo(card, rawName.ifBlank { line }, cleanName(rawName), rate, bits)
             }
-            if (bits == 0 || rate == 0) continue
-            return DeviceInfo(card, rawName.ifBlank { line }, cleanName(rawName), rate, bits)
         }
         return null
     }

@@ -1,0 +1,44 @@
+# Changelog
+
+Versioning: `versionName` is user-facing (semver-ish), `versionCode` is the
+monotonic Android build number. One capture path (root ALSA via tinycap),
+on-device mastering via ffmpeg.
+
+## 0.2.1 — USB-audio devices & set UX  (versionCode 3)
+The Synthux Simple Touch 2 (Daisy) gained USB-audio-capture firmware (built
+separately in `daisy-uac2`), so this release is the app-side support + polish
+for arbitrary USB capture devices.
+
+- **Monitor limiter rewrite** — transparent soft-knee (bit-linear below 80% FS,
+  smooth tanh knee only above). The old full-range tanh fuzzed hot digital
+  sources; big makeup gain on quiet sources (SP-404 +18 dB) still protected.
+- **Device sets**
+  - Touch 2 set: renamed from "synthux academy / Touch 2", default gain 0 dB
+    (Daisy streams at digital level over USB — no makeup needed).
+  - Removed MicroFreak set (it's USB-MIDI only, no audio interface).
+  - Chips laid out 3-per-row; a trailing partial row centers under the row above.
+  - New set via a `+` button (top-right of the section) → modal with name +
+    ALSA-match field, prefilled + tap-to-pick from what ALSA sees now.
+  - Long-press any chip to rename (built-ins) or rename/delete (custom).
+  - Compact TE-style text fields across all modals.
+- **Generic capture detection** — scans every `stream*` file on a USB-Audio card
+  for a capture block (not just `stream0`), so any class-compliant interface is
+  detected; MIDI-only devices (MicroFreak) and playback-only dongles are skipped.
+- Footer trimmed to `OP-Rec 0.2.1 · tinycap + ffmpeg`.
+
+## 0.2.0 — player, versioned masters, multi-device  (versionCode 2)
+- Fullscreen player opening from the now-playing bar, with take queue / skip.
+- Versioned master tracks (`<slug>_master<N>`); rename/delete masters & presets
+  via one edit modal.
+- Cached + batch loudness/waveform analysis with smooth incremental progress
+  (7-seg ghost %, lockstep bar, dot loader); master waveform cached.
+- True dBFS input meter (was linear); dB-scaled ladder.
+- Multi-device USB-audio detection with device-native format (bit-perfect).
+- Editable device sets — per-instrument monitor gain + master LUFS, auto-switch
+  by ALSA name (OP-XY, SP-404 MK2, …).
+- Hot takes list — instant across navigation, no "no takes yet" flash.
+
+## 0.1.0 — first capture  (versionCode 1)
+- Scaffold + P0 spike: OP-XY as ALSA card, S32_LE / 44.1k, root tinycap capture.
+- Real takes (list / play / rename / delete), functional settings, wired capture
+  params. Vendored tinyalsa 1.1.1. TE Industrial design system.
