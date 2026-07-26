@@ -1,5 +1,12 @@
 package com.oprec.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -48,23 +55,39 @@ fun OpRecApp() {
     val waveDb = remember { WaveDb(context) }
     val pc = remember { PlaybackController(context, scope, waveDb) }
     val cap = remember { CaptureController(context, scope, settings, waveDb) }
-    DisposableEffect(Unit) { onDispose { pc.close(); cap.close() } }
+    val ac = remember { AnalysisController(scope, settings, waveDb) }
+    DisposableEffect(Unit) { onDispose { pc.close(); cap.close(); ac.close() } }
     CaptureLoop(cap)
     var screen by remember { mutableStateOf(Screen.Record) }
     var masterTake by remember { mutableStateOf<TakeFile?>(null) }
-    Column(Modifier.fillMaxSize().background(Tok.bg0)) {
-        Box(Modifier.fillMaxWidth().weight(1f)) {
-            val mt = masterTake
-            if (mt != null) {
-                MasterScreen(mt, settings, pc, waveDb, onBack = { masterTake = null })
-            } else when (screen) {
-                Screen.Record -> RecordScreen(cap, settings)
-                Screen.Library -> LibraryScreen(settings, pc, waveDb, cap, onOpen = { masterTake = it })
-                Screen.Settings -> SettingsScreen(settings)
+    var playerExpanded by remember { mutableStateOf(false) }
+    LaunchedEffect(pc.current) { if (pc.current == null) playerExpanded = false }
+    // back gesture unwinds the overlays, innermost first, before leaving the app
+    BackHandler(enabled = playerExpanded || masterTake != null) {
+        if (playerExpanded) playerExpanded = false else masterTake = null
+    }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().background(Tok.bg0)) {
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                val mt = masterTake
+                if (mt != null) {
+                    MasterScreen(mt, settings, pc, waveDb, onBack = { masterTake = null })
+                } else when (screen) {
+                    Screen.Record -> RecordScreen(cap, settings)
+                    Screen.Library -> LibraryScreen(settings, pc, waveDb, cap, ac, onOpen = { masterTake = it })
+                    Screen.Settings -> SettingsScreen(settings)
+                }
             }
+            StatusStrip(cap, pc, onExpandPlayer = { playerExpanded = true })
+            BottomNav(screen) { screen = it; masterTake = null }
         }
-        StatusStrip(cap, pc)
-        BottomNav(screen) { screen = it; masterTake = null }
+        AnimatedVisibility(
+            visible = playerExpanded && pc.current != null,
+            enter = slideInVertically(tween(220)) { it } + fadeIn(tween(140)),
+            exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(160)),
+        ) {
+            PlayerScreen(pc, onCollapse = { playerExpanded = false })
+        }
     }
 
     cap.pendingName?.let {

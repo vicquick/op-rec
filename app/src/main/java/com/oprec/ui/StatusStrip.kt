@@ -39,10 +39,10 @@ import kotlin.math.max
 
 /** One slot above the bottom nav: recording status (priority) → playing scrub bar → hidden. */
 @Composable
-fun StatusStrip(cap: CaptureController, pc: PlaybackController) {
+fun StatusStrip(cap: CaptureController, pc: PlaybackController, onExpandPlayer: () -> Unit = {}) {
     when {
         cap.recording -> RecordingStrip(cap)
-        pc.current != null -> NowPlayingBar(pc)
+        pc.current != null -> NowPlayingBar(pc, onExpandPlayer)
         else -> Unit
     }
 }

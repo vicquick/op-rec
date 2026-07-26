@@ -3,6 +3,7 @@ package com.oprec.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -33,7 +34,7 @@ import com.oprec.ui.theme.Tok
 import kotlin.math.roundToInt
 
 @Composable
-fun NowPlayingBar(pc: PlaybackController) {
+fun NowPlayingBar(pc: PlaybackController, onExpand: () -> Unit = {}) {
     val take = pc.current ?: return
     Column(
         Modifier.fillMaxWidth().background(Tok.bg1)
@@ -64,15 +65,23 @@ fun NowPlayingBar(pc: PlaybackController) {
                 }
             }
             Spacer(Modifier.width(12.dp))
-            Text(
-                take.name.ifBlank { "untitled" }, color = Tok.inkHi,
-                fontFamily = Grotesk, fontWeight = FontWeight.W600, fontSize = 14.sp,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                "${fmt(pc.positionMs)} / ${fmt(pc.durationMs)}",
-                fontFamily = Dseg7, fontSize = 12.sp, color = Tok.inkMid,
-            )
+            // tap this region (not the play disc or the wave) to expand the full player
+            Row(
+                Modifier.weight(1f).clickable(onClick = onExpand),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        take.name.ifBlank { "untitled" }, color = Tok.inkHi,
+                        fontFamily = Grotesk, fontWeight = FontWeight.W600, fontSize = 14.sp,
+                    )
+                    MicroLabel(pc.variantLabel, color = if (pc.variant == "master") Tok.accent else Tok.inkLow, size = 9.sp, tracking = 0.14f)
+                }
+                Text(
+                    "${fmt(pc.positionMs)} / ${fmt(pc.durationMs)}",
+                    fontFamily = Dseg7, fontSize = 12.sp, color = Tok.inkMid,
+                )
+            }
         }
         Spacer(Modifier.height(8.dp))
         ScrubWave(pc)

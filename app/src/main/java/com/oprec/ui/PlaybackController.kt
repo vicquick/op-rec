@@ -6,7 +6,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.oprec.capture.MasterEngine
 import com.oprec.capture.TakeFile
+import com.oprec.capture.TakesRepo
 import com.oprec.capture.WavUtil
 import com.oprec.capture.WaveDb
 import kotlinx.coroutines.CoroutineScope
@@ -25,6 +27,7 @@ import java.io.File
 class PlaybackController(private val context: Context, private val scope: CoroutineScope, private val waveDb: WaveDb) {
     var current by mutableStateOf<TakeFile?>(null); private set
     var variant by mutableStateOf("raw"); private set
+    var variantLabel by mutableStateOf("raw"); private set
     var playing by mutableStateOf(false); private set
     var positionMs by mutableIntStateOf(0); private set
     var durationMs by mutableIntStateOf(1); private set
@@ -33,23 +36,92 @@ class PlaybackController(private val context: Context, private val scope: Corout
     private var mp: MediaPlayer? = null
     private var tick: Job? = null
 
-    fun toggle(take: TakeFile, dir: String) {
-        when {
-            current?.id == take.id && variant == "raw" && playing -> pause()
-            current?.id == take.id && variant == "raw" && mp != null -> resume()
-            else -> playPath(take, "raw", "$dir/${take.id}/00_raw.wav", take.id)
+    /** The skip-through order — mirrors the library's current sort. */
+    private var queue: List<TakeFile> = emptyList()
+    private var queueDir: String = ""
+
+    /** Last takes dir we played from — the fallback when the queue is empty. */
+    private var lastDir: String = ""
+
+    fun setQueue(takes: List<TakeFile>, dir: String) { queue = takes; queueDir = dir }
+
+    /**
+     * Play a take's *default* track: the master version the take has saved as its
+     * default (the amber-highlighted chip), else the raw capture. This is what the
+     * library rows and the transport use.
+     */
+    fun playDefault(take: TakeFile, dir: String) {
+        lastDir = dir
+        playResolved(take) {
+            val td = "$dir/${take.id}"
+            val v = MasterEngine.defaultMaster(td)
+            if (v != null) Src("master", masterLabel(v.version), v.path, "${take.id}__m${v.version}")
+            else Src("raw", "raw", "$td/00_raw.wav", take.id)
         }
     }
 
-    /** Play a take's rendered master (for A/B). */
-    fun playMaster(take: TakeFile, dir: String, fmt: String) =
-        playPath(take, "master", "$dir/${take.id}/05_master.$fmt", "${take.id}__m")
+    /** v0 is the legacy pre-versioning render — shown as "orig" everywhere. */
+    private fun masterLabel(version: Int) = if (version == 0) "master orig" else "master v$version"
 
-    private fun playPath(take: TakeFile, v: String, srcPath: String, cacheId: String) {
+    fun toggle(take: TakeFile, dir: String) {
+        when {
+            current?.id == take.id && playing -> pause()
+            current?.id == take.id && mp != null -> resume()
+            else -> playDefault(take, dir)
+        }
+    }
+
+    /** Play a specific mastered version (for A/B + the version picker). */
+    fun playMasterVersion(take: TakeFile, path: String, version: Int) =
+        playResolved(take) { Src("master", masterLabel(version), path, "${take.id}__m$version") }
+
+    /** Explicitly play the raw capture (A/B). */
+    fun playRaw(take: TakeFile, dir: String) {
+        lastDir = dir
+        playResolved(take) { Src("raw", "raw", "$dir/${take.id}/00_raw.wav", take.id) }
+    }
+
+    /**
+     * Next/previous take, wrapping at both ends. Uses the library's queue when it has
+     * one; otherwise (or if the current take isn't in it) it reloads the takes from
+     * disk so the transport still works — never a dead button.
+     */
+    fun skipTake(delta: Int) {
+        val cur = current ?: return
+        scope.launch {
+            var q = queue
+            var dir = queueDir
+            if (q.isEmpty() || q.none { it.id == cur.id }) {
+                dir = dir.ifBlank { lastDir }
+                q = withContext(Dispatchers.IO) {
+                    runCatching { TakesRepo.list(dir).sortedByDescending { it.ms } }.getOrDefault(emptyList())
+                }
+                if (q.isNotEmpty()) { queue = q; queueDir = dir }
+            }
+            if (q.isEmpty()) return@launch
+            val i = q.indexOfFirst { it.id == cur.id }.takeIf { it >= 0 } ?: 0
+            val n = q.size
+            playDefault(q[((i + delta) % n + n) % n], dir)
+        }
+    }
+
+    private data class Src(val variant: String, val label: String, val path: String, val cacheId: String)
+
+    /** `resolve` runs on the IO dispatcher (it may shell out to list masters). */
+    private fun playResolved(take: TakeFile, resolve: () -> Src) {
         stop()
         current = take
-        variant = v
+        envelope = FloatArray(0)
         scope.launch(Dispatchers.IO) {
+            val src = runCatching { resolve() }.getOrNull() ?: run {
+                withContext(Dispatchers.Main) { current = null }
+                return@launch
+            }
+            val v = src.variant
+            val label = src.label
+            val srcPath = src.path
+            val cacheId = src.cacheId
+            withContext(Dispatchers.Main) { variant = v; variantLabel = label }
             val cache = File(context.cacheDir, "preview.wav")
             runCatching {
                 ProcessBuilder("su", "-c", "cp '$srcPath' '${cache.absolutePath}' && chmod 0644 '${cache.absolutePath}'")
