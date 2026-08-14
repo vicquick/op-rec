@@ -32,6 +32,14 @@ compose.desktop {
             // until this was added explicitly. java.naming is sqlite-jdbc's own transitive
             // need (JNDI lookups in some driver code paths).
             modules("java.sql", "java.naming")
+            linux {
+                // same artwork as the APK launcher (app/src/main/res/mipmap-xxxhdpi/
+                // ic_launcher.png, upscaled 192->512 with Lanczos — an exact crop match,
+                // not a re-composite of the raw adaptive-icon layers, which frames
+                // differently). Feeds both the .desktop entry's Icon= and the hicolor
+                // theme install.
+                iconFile.set(project.file("src/main/resources/icon.png"))
+            }
         }
     }
 }

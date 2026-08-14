@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
@@ -21,6 +22,8 @@ fun main() = application {
         onCloseRequest = ::exitApplication,
         state = state,
         title = "OP-Rec",
+        // same artwork as the APK launcher icon — see desktop/src/main/resources/icon.png
+        icon = painterResource("icon.png"),
     ) {
         OpRecTheme {
             Box(Modifier.fillMaxSize().background(Tok.bg0)) {
