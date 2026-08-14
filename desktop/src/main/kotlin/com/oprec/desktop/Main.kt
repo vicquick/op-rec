@@ -1,0 +1,37 @@
+package com.oprec.desktop
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPosition
+import androidx.compose.ui.window.WindowState
+import androidx.compose.ui.window.application
+import com.oprec.ui.OpRecApp
+import com.oprec.ui.theme.OpRecTheme
+import com.oprec.ui.theme.Tok
+
+/** OP-Rec desktop entry point — same UI tree as the Android app, in a fixed
+ *  phone-proportioned window (the TE-Industrial layout was designed for it). */
+fun main() = application {
+    val state = initialWindowState()
+    Window(
+        onCloseRequest = ::exitApplication,
+        state = state,
+        title = "OP-Rec",
+    ) {
+        OpRecTheme {
+            Box(Modifier.fillMaxSize().background(Tok.bg0)) {
+                OpRecApp()
+            }
+        }
+    }
+}
+
+private fun initialWindowState() = WindowState(
+    position = WindowPosition(alignment = androidx.compose.ui.Alignment.Center),
+    width = 400.dp,
+    height = 800.dp,
+)
