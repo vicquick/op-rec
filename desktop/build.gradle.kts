@@ -26,6 +26,12 @@ compose.desktop {
             packageName = "op-rec"
             packageVersion = "0.2.1"
             description = "OP-Rec — USB-audio recorder + club mastering for the OP-XY"
+            // jlink's automatic module detection misses java.sql (sqlite-jdbc loads its
+            // driver via Class.forName, which jdeps' static analysis doesn't see) — the
+            // packaged .deb crashed at startup with NoClassDefFoundError: java/sql/Connection
+            // until this was added explicitly. java.naming is sqlite-jdbc's own transitive
+            // need (JNDI lookups in some driver code paths).
+            modules("java.sql", "java.naming")
         }
     }
 }
