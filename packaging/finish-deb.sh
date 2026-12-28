@@ -11,7 +11,7 @@ sed -i -E '/^Depends:/ { s/\b(lib[a-z0-9.+-]+)t64\b/\1t64 | \1/g; s/$/, alsa-uti
 sed -i -E 's/^Maintainer:.*/Maintainer: vicquick <vicquick@users.noreply.github.com>/; s/^Section:.*/Section: sound/' "$c"
 grep -q '^Homepage:' "$c" || sed -i '/^Maintainer:/a Homepage: https://github.com/vicquick/op-rec' "$c"
 
-entry=$(find "$d/p/opt" -name '*.desktop')
+entry=$(find "$d/p/opt/op-rec/lib" -maxdepth 1 -name '*.desktop')
 sed -i -E 's/^Name=.*/Name=OP-Rec/; s/^Comment=.*/Comment=Record the OP-XY over USB and master the take/; s/^Categories=.*/Categories=AudioVideo;Audio;Recorder;/' "$entry"
 echo 'StartupWMClass=com-oprec-desktop-MainKt' >> "$entry"
 

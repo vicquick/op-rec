@@ -27,6 +27,12 @@ class WaveTest {
     }
 
     @Test
+    fun `waveform bars keep the peaks and fill the height`() {
+        assertContentEquals(floatArrayOf(0.5f, 1f), com.oprec.ui.waveBars(floatArrayOf(0.1f, 0.2f, 0.4f, 0.1f), 2))
+        assertContentEquals(floatArrayOf(0f, 0f), com.oprec.ui.waveBars(floatArrayOf(0f, 0f), 90))
+    }
+
+    @Test
     fun `a take has its real waveform before it is ever played`() {
         val root = File.createTempFile("oprec", "").apply { delete(); mkdirs() }
         try {

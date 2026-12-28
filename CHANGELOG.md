@@ -13,7 +13,7 @@ on-device mastering via ffmpeg.
 - Unplugging during a recording ends the take and keeps it as a valid file.
 - No more clicks in the live sound, and less delay.
 - Far less CPU use: the window is only redrawn when something on it changes.
-- Takes that were copied into the folder show their real waveform.
+- Clearer waveforms, also for takes that were copied into the folder.
 - One-line installer for every distribution. The `.deb` installs `ffmpeg` and `alsa-utils` too, and
   now works from Ubuntu 22.04 and Debian 12 on.
 - Automatic tests, and a trial install on five Linux systems before each release.

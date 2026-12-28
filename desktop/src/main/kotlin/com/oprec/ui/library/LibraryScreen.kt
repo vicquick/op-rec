@@ -46,6 +46,7 @@ import com.oprec.capture.TakeFile
 import com.oprec.capture.TakesCache
 import com.oprec.capture.TakesRepo
 import com.oprec.capture.WaveDb
+import com.oprec.ui.waveBars
 import com.oprec.ui.AnalysisController
 import com.oprec.ui.AppSettings
 import com.oprec.ui.CaptureController
@@ -348,10 +349,11 @@ private fun WaveThumb(env: FloatArray?, seedL: Long, modifier: Modifier) {
     Canvas(modifier) {
         val gap = 2f
         if (env != null && env.isNotEmpty()) {
-            val n = env.size
+            val bars = waveBars(env, 18)
+            val n = bars.size
             val w = (size.width - gap * (n - 1)) / n
             for (i in 0 until n) {
-                val h = max(0.04f, env[i]) * size.height
+                val h = max(0.04f, bars[i]) * size.height
                 val x = i * (w + gap)
                 drawRect(Tok.inkLow, topLeft = Offset(x, (size.height - h) / 2f), size = Size(w, h))
             }

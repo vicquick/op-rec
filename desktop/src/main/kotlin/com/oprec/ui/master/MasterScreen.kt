@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.sp
 import com.oprec.capture.MasterEngine
 import com.oprec.capture.TakeFile
 import com.oprec.capture.WavUtil
+import com.oprec.ui.waveBars
 import com.oprec.capture.WaveDb
 import java.io.File
 import com.oprec.ui.AppSettings
@@ -466,11 +467,11 @@ private fun TrimWave(env: FloatArray?, start: Float, end: Float, onStart: (Float
         },
     ) {
         if (env != null && env.isNotEmpty()) {
-            val n = env.size; val gap = 2f; val w = (size.width - gap * (n - 1)) / n
+            val bars = waveBars(env, 90); val n = bars.size; val gap = 2f; val w = (size.width - gap * (n - 1)) / n
             for (i in 0 until n) {
                 val cx = (i + 0.5f) / n
-                val h = max(0.03f, env[i]) * size.height
-                drawRect(if (cx in s..e) Tok.inkLow else Tok.bg3, topLeft = Offset(i * (w + gap), (size.height - h) / 2f), size = Size(w, h))
+                val h = max(0.03f, bars[i]) * size.height
+                drawRect(if (cx in s..e) Tok.inkMid else Tok.bg3, topLeft = Offset(i * (w + gap), (size.height - h) / 2f), size = Size(w, h))
             }
         } else {
             drawRect(Tok.bg2, size = Size(size.width, 2f), topLeft = Offset(0f, size.height / 2f))

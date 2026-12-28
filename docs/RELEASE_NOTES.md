@@ -5,6 +5,7 @@
 - Unplugging during a recording keeps the take.
 - Steadier live sound, without clicks.
 - Much less CPU use: about 3% of one core instead of over 100% in our test.
+- Clearer waveforms.
 - New one-line installer, and the `.deb` now installs everything it needs.
 
 **Android** has no changes in this version.
