@@ -77,15 +77,10 @@ To hear the OP-XY through your computer, press the speaker button at the top rig
 
 A quiet recording is fine: mastering raises the level.
 
-| What | Where (Linux) |
-|---|---|
-| Takes and masters | `~/Music/OP-Rec`, one folder per take |
-| Settings | `~/.config/op-rec` |
-
 ## Where your takes are
 
-In `OP-Rec` in your home folder, or in the phone's shared storage. You can change this in **set**.
-Each take has its own folder with names you can read:
+In `Music/OP-Rec` on Linux, or in `OP-Rec` in the phone's shared storage. You can change this in **set**.
+Settings on Linux are in `~/.config/op-rec`. Each take has its own folder with names you can read:
 
 ```
 2026-12-28 night bus/
