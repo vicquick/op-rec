@@ -3,6 +3,7 @@ package com.oprec.capture
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -12,7 +13,7 @@ import java.nio.ByteOrder
  * take costs ~11s to measure). Analysis rows carry the raw file size — if the audio
  * is replaced, the size changes and the row is ignored, so it self-invalidates.
  */
-class WaveDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "oprec.db", null, 2) {
+class WaveDb(private val context: Context) : SQLiteOpenHelper(context.applicationContext, "oprec.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE waves(id TEXT PRIMARY KEY, env BLOB)")
@@ -54,6 +55,19 @@ class WaveDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "o
                 arrayOf<Any>(id, size, a.i, a.tp, a.lra, a.thresh),
             )
         } catch (_: Exception) {
+        }
+    }
+
+    /** The waveform of a raw take, made from the file when it is not known yet, as for copied takes. */
+    fun rawEnvelope(take: TakeFile): FloatArray? {
+        val key = rawKey(take.id, take.sizeBytes)
+        get(key)?.let { return it }
+        val tmp = File.createTempFile("wave", ".wav", context.cacheDir)
+        try {
+            if (!TakesRepo.copyAsWav(take.rawPath, tmp.absolutePath)) return null
+            return WavUtil.envelope(tmp).takeIf { e -> e.any { it > 0f } }?.also { put(key, it) }
+        } finally {
+            tmp.delete()
         }
     }
 

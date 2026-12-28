@@ -19,6 +19,7 @@ class AppSettings(context: Context) {
     var bits by mutableIntStateOf(sp.getInt("bits", 32))
     var targetLufs by mutableFloatStateOf(sp.getFloat("lufs", -9f))
     var format by mutableStateOf(sp.getString("fmt", "mp3") ?: "mp3")
+    var flac by mutableStateOf(sp.getBoolean("flac", true))
     var keep by mutableStateOf(sp.getBoolean("keep", true))
     var auto by mutableStateOf(sp.getBoolean("auto", false))
     var monitor by mutableStateOf(sp.getBoolean("monitor", false))
@@ -27,7 +28,7 @@ class AppSettings(context: Context) {
     fun persist() {
         sp.edit()
             .putInt("rate", rate).putInt("bits", bits).putFloat("lufs", targetLufs)
-            .putString("fmt", format).putBoolean("keep", keep).putBoolean("auto", auto)
+            .putString("fmt", format).putBoolean("flac", flac).putBoolean("keep", keep).putBoolean("auto", auto)
             .putBoolean("monitor", monitor)
             .putString("path", path)
             .apply()

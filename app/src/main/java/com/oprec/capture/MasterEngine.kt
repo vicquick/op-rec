@@ -1,14 +1,16 @@
 package com.oprec.capture
 
-import android.util.Base64
+import com.oprec.capture.Root.q
+import com.oprec.capture.Root.sh
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** On-device mastering via Termux's ffmpeg (run as root). Measure + render the club chain. */
 object MasterEngine {
     // ffmpeg is staged into our OWN app data dir (bin/ + lib/) rather than run from
     // Termux: the app's root shell (su) is not mlstrustedsubject, so it can't cross into
     // Termux's SELinux MLS categories — "ffmpeg: inaccessible or not found". Our own
-    // app_data_file is always reachable. Staged by scripts/stage-ffmpeg.sh.
-    private const val TERMUX = "/data/data/com.oprec/files/ff"
+    // app_data_file is always reachable. Staged by scripts/stage-ffmpeg.sh, path in Root.
 
     // de-pocket / clean stage (restores muffled mic recordings; off by default for line-in)
     private const val DEPOCKET =
@@ -19,7 +21,7 @@ object MasterEngine {
     data class Analysis(val i: Float, val tp: Float, val lra: Float, val thresh: Float)
     data class Params(val targetLufs: Float, val drive: Float, val ceiling: Float, val format: String)
 
-    /** One rendered master on disk: <name>_master<version>.<format>. */
+    /** One rendered master on disk: "<name> (master <version>).<format>", or <name>_master<version> before 0.3. */
     data class MasterVersion(val version: Int, val format: String, val path: String, val fileName: String, val name: String)
 
     /** Filesystem-safe stem from a take's display name; falls back to the folder id. */
@@ -28,38 +30,49 @@ object MasterEngine {
         return clean(name).ifBlank { clean(fallback).ifBlank { "take" } }
     }
 
+    private val MASTER = Regex("(?: \\(master (\\d+)\\)|_master(\\d+))\\.(mp3|flac)$")
+    private val LEGACY = Regex("^05_master\\.(mp3|flac)$")
+
+    fun isMaster(fileName: String) = MASTER.containsMatchIn(fileName) || LEGACY.containsMatchIn(fileName)
+
     /** All mastered versions in a take dir, oldest→newest. Legacy 05_master.* folds in as v0. */
-    fun listMasters(takeDir: String): List<MasterVersion> {
-        val re = Regex("_master(\\d+)\\.(mp3|flac)$")
-        val legacy = Regex("^05_master\\.(mp3|flac)$")
-        return sh("ls -1 '$takeDir' 2>/dev/null").mapNotNull { raw ->
-            val f = raw.trim()
-            re.find(f)?.let { MasterVersion(it.groupValues[1].toInt(), it.groupValues[2], "$takeDir/$f", f, f.substringBefore("_master")) }
-                ?: legacy.find(f)?.let { MasterVersion(0, it.groupValues[1], "$takeDir/$f", f, "orig") }
+    fun listMasters(takeDir: String): List<MasterVersion> =
+        sh("ls -1 ${q(takeDir)} 2>/dev/null").mapNotNull { f ->
+            MASTER.find(f)?.let {
+                MasterVersion((it.groupValues[1] + it.groupValues[2]).toInt(), it.groupValues[3], "$takeDir/$f", f, f.substring(0, it.range.first))
+            } ?: LEGACY.find(f)?.let { MasterVersion(0, it.groupValues[1], "$takeDir/$f", f, "orig") }
         }.sortedBy { it.version }
-    }
 
     private fun nextVersion(takeDir: String): Int =
         (listMasters(takeDir).maxOfOrNull { it.version } ?: 0) + 1
 
-    fun deleteMaster(path: String) { sh("rm -f '$path'") }
+    fun masterName(stem: String, version: Int, format: String) = "$stem (master $version).$format"
 
-    /** Rename a master version's file stem, preserving the _masterN.ext suffix. */
+    fun deleteMaster(path: String) {
+        sh("rm -f ${q(path)}")
+        val name = path.substringAfterLast('/')
+        TakeInfo.update(path.substringBeforeLast('/')) { info ->
+            TakeInfo.setMasters(info, TakeInfo.masters(info).filter { it.optString("file") != name })
+        }
+    }
+
+    /** Give one master its own name. */
     fun renameMaster(takeDir: String, v: MasterVersion, newName: String) {
-        val stem = slug(newName, "master")
-        val dst = "$takeDir/${stem}_master${v.version}.${v.format}"
-        if (dst != v.path) sh("mv '${v.path}' '$dst'")
+        val to = masterName(TakesRepo.safeName(newName).ifEmpty { "take" }, v.version, v.format)
+        if (to == v.fileName || !Root.ok("[ ! -e ${q("$takeDir/$to")} ] && mv ${q(v.path)} ${q("$takeDir/$to")}")) return
+        TakeInfo.update(takeDir) { info -> TakeInfo.masters(info).forEach { if (it.optString("file") == v.fileName) it.put("file", to) } }
     }
 
     // The take's chosen default master — the version highlighted amber in the master
-    // screen. Persisted next to the audio (like name.txt) so it travels with the take.
+    // screen. Kept in take.json, so it travels with the take; before 0.3 in its own file.
     private const val DEFAULT_FILE = "master_default.txt"
 
     fun readDefaultVersion(takeDir: String): Int? =
-        sh("cat '$takeDir/$DEFAULT_FILE' 2>/dev/null").firstOrNull()?.trim()?.toIntOrNull()
+        TakeInfo.read(takeDir)?.takeIf { it.has("default") }?.optInt("default")
+            ?: Root.read("$takeDir/$DEFAULT_FILE")?.trim()?.toIntOrNull()
 
     fun writeDefaultVersion(takeDir: String, version: Int) {
-        sh("echo $version > '$takeDir/$DEFAULT_FILE'")
+        TakeInfo.update(takeDir) { it.put("default", version) }
     }
 
     /** The version a take plays by default: its saved pick, else the newest render. */
@@ -70,24 +83,20 @@ object MasterEngine {
         return all.firstOrNull { it.version == pick } ?: all.maxByOrNull { it.version }
     }
 
-    private fun ff(args: String): List<String> = sh("ffmpeg -hide_banner -nostats $args")
+    private fun ff(args: String): Boolean = Root.ok("ffmpeg -hide_banner -nostats -nostdin $args")
 
-    private fun sh(cmd: String): List<String> {
-        val full = "P=$TERMUX; export PATH=\$P/bin:/system/bin LD_LIBRARY_PATH=\$P/lib; $cmd"
-        return try {
-            val p = ProcessBuilder("su", "-c", full).redirectErrorStream(true).start()
-            val out = p.inputStream.bufferedReader().readLines()
-            p.waitFor()
-            out
-        } catch (e: Exception) {
-            emptyList()
-        }
+    // -ignore_length reads WAV files whose header was never finished; only WAV knows it
+    private fun input(path: String) = (if (path.endsWith(".wav")) "-ignore_length 1 " else "") + "-i ${q(path)}"
+
+    fun toFlac(from: String, to: String): Boolean = ff("-y ${input(from)} -c:a flac -f flac ${q(to)}")
+
+    fun toWav(from: String, to: String): Boolean = ff("-y ${input(from)} -bitexact -f wav ${q(to)}")
+
+    /** A checksum of the decoded samples at 32 bits, the same for two files only if their sound is identical. */
+    fun audioHash(path: String): String? {
+        val src = if (path.endsWith(".part")) "-f flac -i ${q(path)}" else input(path)
+        return sh("ffmpeg -v error -nostdin $src -map 0:a -c:a pcm_s32le -f md5 - 2>/dev/null").firstOrNull { it.startsWith("MD5=") }?.trim()
     }
-
-    private fun sizeOf(path: String): Long = try {
-        ProcessBuilder("su", "-c", "stat -c %s '$path' 2>/dev/null").redirectErrorStream(true)
-            .start().inputStream.bufferedReader().readText().trim().toLongOrNull() ?: 0L
-    } catch (e: Exception) { 0L }
 
     private fun grab(lines: List<String>, key: String): Float? {
         val re = Regex("\"$key\"\\s*:\\s*\"(-?[0-9.]+)\"")
@@ -112,13 +121,12 @@ object MasterEngine {
         // -stats_period 0.15 makes ffmpeg emit -progress ~7×/s (default is 0.5s), so a
         // single take's bar creeps smoothly instead of stepping on coarse updates.
         val cmd = "ffmpeg -hide_banner -nostats " + (if (track) "-stats_period 0.15 -progress '$prog' " else "") +
-            "-ignore_length 1 -i '$rawPath' -af loudnorm=print_format=json -f null - >/dev/null 2>'$tmp'"
+            "-nostdin ${input(rawPath)} -af loudnorm=print_format=json -f null - >/dev/null 2>'$tmp'"
         if (track) {
             // real progress: ffmpeg -progress writes out_time_us periodically; poll it (single
             // sequential su every ~180ms — not the concurrent su-hammer that empties lists).
             sh("rm -f '$prog'")
-            val full = "P=$TERMUX; export PATH=\$P/bin:/system/bin LD_LIBRARY_PATH=\$P/lib; $cmd"
-            val p = runCatching { ProcessBuilder("su", "-c", full).redirectErrorStream(true).start() }.getOrNull()
+            val p = runCatching { ProcessBuilder(Root.shell + (Root.setup + cmd)).redirectErrorStream(true).start() }.getOrNull()
             if (p != null) {
                 while (p.isAlive) {
                     Thread.sleep(120)
@@ -158,34 +166,39 @@ object MasterEngine {
 
     /**
      * Render the master into the take folder. drive+limiter then loudnorm to target.
-     * keep → also leaves 04_master.wav. clean → prepends the de-pocket stage.
-     * Writes manifest.json. Returns success.
+     * keep → also leaves the uncompressed master in work/. clean → prepends the de-pocket stage.
+     * Writes its settings to take.json. Returns the version, or -1.
      */
-    fun render(rawPath: String, takeDir: String, slug: String, p: Params, a: Analysis?, keep: Boolean, clean: Boolean, trim: Pair<Float, Float>? = null): Int {
+    fun render(rawPath: String, takeDir: String, stem: String, p: Params, a: Analysis?, keep: Boolean, clean: Boolean, trim: Pair<Float, Float>? = null): Int {
         val base = masterChain(p, a)
         var chain = if (clean) "$DEPOCKET,$base" else base
         if (trim != null) chain = "atrim=start=${trim.first}:end=${trim.second},asetpts=PTS-STARTPTS,$chain"
         val ver = nextVersion(takeDir)
-        val fileName = "${slug}_master${ver}.${p.format}"
-        val mid = "$takeDir/04_master.wav"
+        val fileName = masterName(stem, ver, p.format)
+        val mid = workFile(takeDir, ver)
         val out = "$takeDir/$fileName"
-        // 1) apply chain → 24-bit wav master (-ignore_length tolerates unfinalised headers)
-        ff("-y -ignore_length 1 -i '$rawPath' -af '$chain' -c:a pcm_s24le '$mid'")
-        // 2) encode deliverable
+        sh("mkdir -p ${q("$takeDir/work")}")
+        // 1) apply chain → 24-bit wav master  2) encode deliverable
         val enc = if (p.format == "flac") "-c:a flac" else "-c:a libmp3lame -b:a 320k"
-        ff("-y -i '$mid' $enc '$out'")
-        val ok = sizeOf(out) > 1000L
-        if (ok) writeManifest(takeDir, fileName, ver, p, a, clean)
-        if (!keep) sh("rm -f '$mid'")
+        val ok = ff("-y ${input(rawPath)} -af ${q(chain)} -c:a pcm_s24le ${q(mid)}") && ff("-y -i ${q(mid)} $enc ${q(out)}")
+        if (ok) runCatching { remember(takeDir, fileName, ver, p, a, clean, trim) } else sh("rm -f ${q(out)}")
+        if (!keep || !ok) sh("rm -f ${q(mid)}")
+        sh("rmdir ${q("$takeDir/work")} 2>/dev/null") // only when empty
         return if (ok) ver else -1
     }
 
-    private fun writeManifest(takeDir: String, fileName: String, ver: Int, p: Params, a: Analysis?, clean: Boolean) {
-        val inJson = if (a != null) "{\"i\":${a.i},\"tp\":${a.tp},\"lra\":${a.lra}}" else "null"
-        val json = "{\"master\":\"$fileName\",\"version\":$ver,\"target\":${p.targetLufs}," +
-            "\"drive\":${p.drive},\"ceiling\":${p.ceiling},\"format\":\"${p.format}\"," +
-            "\"clean\":$clean,\"in\":$inJson}"
-        val b64 = Base64.encodeToString(json.toByteArray(), Base64.NO_WRAP)
-        sh("echo $b64 | base64 -d > '$takeDir/manifest.json'")
+    /** The uncompressed master, kept with "keep intermediates". */
+    fun workFile(takeDir: String, version: Int) = "$takeDir/work/master $version.wav"
+
+    /** Every master keeps the settings it was made with. */
+    private fun remember(takeDir: String, fileName: String, ver: Int, p: Params, a: Analysis?, clean: Boolean, trim: Pair<Float, Float>?) {
+        fun n(v: Float) = Math.round(v * 100.0) / 100.0
+        val m = JSONObject().put("file", fileName).put("version", ver).put("format", p.format)
+            .put("lufs", n(p.targetLufs)).put("drive", n(p.drive)).put("ceiling", n(p.ceiling)).put("clean", clean)
+        if (trim != null) m.put("trim", JSONArray(listOf(n(trim.first), n(trim.second))))
+        TakeInfo.update(takeDir) { info ->
+            if (a != null) info.put("loudness", JSONObject().put("lufs", n(a.i)).put("peak", n(a.tp)).put("range", n(a.lra)))
+            TakeInfo.setMasters(info, TakeInfo.masters(info).filter { it.optInt("version") != ver } + m)
+        }
     }
 }

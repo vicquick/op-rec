@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.oprec.capture.DeletedTake
 import com.oprec.capture.TakeFile
 import com.oprec.capture.TakesCache
 import com.oprec.capture.TakesRepo
@@ -34,6 +35,9 @@ class TakesController(
     var envs by mutableStateOf<Map<String, FloatArray>>(emptyMap()); private set
     var loaded by mutableStateOf(false); private set
 
+    /** Recently deleted takes, newest first. */
+    var deleted by mutableStateOf<List<DeletedTake>>(emptyList()); private set
+
     private var envJob: Job? = null
 
     fun refresh() {
@@ -54,6 +58,10 @@ class TakesController(
                 withContext(Dispatchers.IO) { runCatching { cache.save(result) } }
             }
             loaded = true
+            deleted = withContext(Dispatchers.IO) {
+                TakesRepo.emptyOldTrash(settings.path)
+                TakesRepo.deleted(settings.path)
+            }
             loadEnvs()
         }
     }
@@ -67,7 +75,7 @@ class TakesController(
                     snap.mapNotNull { t ->
                         // prefer the take's mastered waveform, fall back to the raw
                         val e = (if (t.mastered) waveDb.getMasterEnv(t.id) else null)
-                            ?: waveDb.get(WaveDb.rawKey(t.id, t.sizeBytes))
+                            ?: waveDb.rawEnvelope(t)
                         e?.let { t.id to it }
                     }.toMap()
                 }

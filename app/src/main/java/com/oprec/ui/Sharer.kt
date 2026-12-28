@@ -1,5 +1,6 @@
 package com.oprec.ui
 
+import com.oprec.capture.Root
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
@@ -10,11 +11,12 @@ import java.io.File
 /** Share a take's rendered master via FileProvider (root-copy into app cache first). */
 object Sharer {
     suspend fun share(context: Context, srcPath: String, fmt: String, name: String) {
-        val cache = File(context.cacheDir, "share.$fmt")
+        // its own folder, so the other app gets the real file name
+        val dir = File(context.cacheDir, "share").apply { deleteRecursively(); mkdirs() }
+        val cache = File(dir, srcPath.substringAfterLast('/'))
         val ok = withContext(Dispatchers.IO) {
             runCatching {
-                ProcessBuilder("su", "-c", "cp '$srcPath' '${cache.absolutePath}' && chmod 0644 '${cache.absolutePath}'")
-                    .start().waitFor()
+                Root.ok("cp ${Root.q(srcPath)} ${Root.q(cache.absolutePath)} && chmod 0644 ${Root.q(cache.absolutePath)}")
                 cache.exists() && cache.length() > 0
             }.getOrDefault(false)
         }

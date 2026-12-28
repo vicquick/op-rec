@@ -48,6 +48,17 @@ fun fmtTime(sec: Float): String {
 }
 
 /** DSEG uses ASCII '-' for minus. */
+/**
+ * The waveform as [n] bars for drawing, so each is wide enough to see. The loudest bar fills the
+ * height, because raw takes are often quiet; the numbers tell the real level.
+ */
+fun waveBars(env: FloatArray, n: Int): FloatArray {
+    val count = n.coerceIn(1, env.size)
+    val bars = FloatArray(count) { i -> (i * env.size / count until (i + 1) * env.size / count).maxOf { env[it] } }
+    val top = bars.max()
+    return if (top > 0f) FloatArray(count) { bars[it] / top } else bars
+}
+
 fun fmtDb(v: Float, connected: Boolean): String {
     if (!connected) return "--.-"
     if (v <= -48f) return "-48.0"

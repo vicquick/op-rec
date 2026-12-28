@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,8 +46,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oprec.capture.TakeFile
 import com.oprec.capture.TakesCache
+import com.oprec.capture.DeletedTake
 import com.oprec.capture.TakesRepo
 import com.oprec.capture.WaveDb
+import com.oprec.ui.waveBars
 import com.oprec.ui.AnalysisController
 import com.oprec.ui.AppSettings
 import com.oprec.ui.CaptureController
@@ -98,6 +101,7 @@ fun LibraryScreen(
     var sortDialog by remember { mutableStateOf(false) }
     var filesMsg by remember { mutableStateOf<String?>(null) }
     var pathSheet by remember { mutableStateOf(false) }
+    var trashOpen by remember { mutableStateOf(false) }
 
     val sorted = remember(takes, sort) {
         val base = when (sort) {
@@ -151,7 +155,10 @@ fun LibraryScreen(
             // only claim 'no takes' after a real scan finished — never during the initial load
             if (loaded) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    MicroLabel("no takes yet — record one", color = Tok.inkLow, tracking = 0.12f)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        MicroLabel("no takes yet — record one", color = Tok.inkLow, tracking = 0.12f)
+                        if (tc.deleted.isNotEmpty()) DeletedLink(tc.deleted.size) { trashOpen = true }
+                    }
                 }
             }
         } else {
@@ -166,12 +173,12 @@ fun LibraryScreen(
                         onOpen = { onOpen(t) },
                         onRename = { renaming = t },
                         onOpenInFiles = {
-                            val ok = FileOpener.openFolder(context, "${settings.path}/${t.id}")
+                            val ok = FileOpener.openFolder(context, t.dir)
                             if (!ok) filesMsg = "no files app handled that folder"
                         },
                         onDelete = {
                             scope.launch {
-                                withContext(Dispatchers.IO) { runCatching { TakesRepo.delete(settings.path, t.id); waveDb.deleteTake(t.id) } }
+                                if (!withContext(Dispatchers.IO) { TakesRepo.delete(t) }) filesMsg = "could not delete the take, it is still there"
                                 if (isCurrent) pc.close()
                                 tc.refresh()
                             }
@@ -184,9 +191,24 @@ fun LibraryScreen(
                         settings.path, color = Tok.inkLow, tracking = 0.12f, align = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth().clickable { pathSheet = true }.padding(vertical = 20.dp),
                     )
+                    if (tc.deleted.isNotEmpty()) DeletedLink(tc.deleted.size) { trashOpen = true }
                 }
             }
         }
+    }
+
+    if (trashOpen) {
+        DeletedDialog(
+            tc.deleted,
+            onRestore = { d ->
+                scope.launch {
+                    if (!withContext(Dispatchers.IO) { TakesRepo.restore(settings.path, d) }) filesMsg = "could not put it back"
+                    trashOpen = tc.deleted.size > 1
+                    tc.refresh()
+                }
+            },
+            onDismiss = { trashOpen = false },
+        )
     }
 
     if (pathSheet) {
@@ -208,7 +230,7 @@ fun LibraryScreen(
     filesMsg?.let { m ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { filesMsg = null },
-            title = { Text("open in files", fontFamily = Grotesk) },
+            title = { Text("files", fontFamily = Grotesk) },
             text = { Text(m, color = Tok.inkMid, fontFamily = Grotesk) },
             confirmButton = { androidx.compose.material3.TextButton(onClick = { filesMsg = null }) { Text("ok") } },
             containerColor = Tok.bg1,
@@ -221,7 +243,7 @@ fun LibraryScreen(
             title = "rename take", initial = t.name,
             onConfirm = { newName ->
                 renaming = null
-                scope.launch { withContext(Dispatchers.IO) { runCatching { TakesRepo.rename(settings.path, t.id, newName) } }; tc.refresh() }
+                scope.launch { withContext(Dispatchers.IO) { runCatching { TakesRepo.rename(t, newName) } }; tc.refresh() }
             },
             onDismiss = { renaming = null },
         )
@@ -344,16 +366,51 @@ private fun AnalysisProgress(ac: AnalysisController, onReanalyse: () -> Unit) {
 
 private fun fmtDur(sec: Int): String = "%d:%02d".format(sec / 60, sec % 60)
 
+@Composable
+private fun DeletedLink(count: Int, onClick: () -> Unit) {
+    MicroLabel(
+        "recently deleted · $count", color = Tok.inkMid, tracking = 0.12f, align = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 14.dp),
+    )
+}
+
+@Composable
+private fun DeletedDialog(items: List<DeletedTake>, onRestore: (DeletedTake) -> Unit, onDismiss: () -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("recently deleted", fontFamily = Grotesk) },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                item {
+                    Text(
+                        "Tap a take to put it back. After ${TakesRepo.TRASH_DAYS} days it is removed for good.",
+                        color = Tok.inkMid, fontFamily = Grotesk, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp),
+                    )
+                }
+                items(items, key = { it.path }) { d ->
+                    Text(
+                        d.folder, color = Tok.inkHi, fontFamily = Grotesk, fontSize = 15.sp,
+                        modifier = Modifier.fillMaxWidth().clickable { onRestore(d) }.padding(vertical = 12.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("close", color = Tok.accent) } },
+        containerColor = Tok.bg1,
+    )
+}
+
 /** Real cached envelope if present, else a deterministic seeded sprite. */
 @Composable
 private fun WaveThumb(env: FloatArray?, seedL: Long, modifier: Modifier) {
     Canvas(modifier) {
         val gap = 2f
         if (env != null && env.isNotEmpty()) {
-            val n = env.size
+            val bars = waveBars(env, 18)
+            val n = bars.size
             val w = (size.width - gap * (n - 1)) / n
             for (i in 0 until n) {
-                val h = max(0.04f, env[i]) * size.height
+                val h = max(0.04f, bars[i]) * size.height
                 val x = i * (w + gap)
                 drawRect(Tok.inkLow, topLeft = Offset(x, (size.height - h) / 2f), size = Size(w, h))
             }

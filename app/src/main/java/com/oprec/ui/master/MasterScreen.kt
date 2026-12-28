@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -54,8 +55,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oprec.capture.MasterEngine
 import com.oprec.capture.TakeFile
+import com.oprec.capture.TakesRepo
 import com.oprec.capture.WavUtil
 import com.oprec.capture.WaveDb
+import com.oprec.ui.waveBars
 import java.io.File
 import com.oprec.ui.AppSettings
 import com.oprec.ui.EditDialog
@@ -89,8 +92,7 @@ fun MasterScreen(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val takeDir = "${settings.path}/${take.id}"
-    val rawPath = "$takeDir/00_raw.wav"
+    val takeDir = take.dir
 
     var analysis by remember { mutableStateOf<MasterEngine.Analysis?>(null) }
     var measuring by remember { mutableStateOf(true) }
@@ -110,8 +112,10 @@ fun MasterScreen(
     var selVer by remember { mutableStateOf<Int?>(null) }
     var editVer by remember { mutableStateOf<MasterEngine.MasterVersion?>(null) }
     val rendered = versions.isNotEmpty()
-    val stem = remember(take.id, take.name) { MasterEngine.slug(take.name, take.id) }
-    val env = remember(take.id, take.sizeBytes) { waveDb.get(WaveDb.rawKey(take.id, take.sizeBytes)) }
+    val stem = remember(take.id, take.name) { TakesRepo.safeName(take.name).ifEmpty { "take" } }
+    val env by produceState<FloatArray?>(null, take.id, take.sizeBytes) {
+        value = withContext(Dispatchers.IO) { waveDb.rawEnvelope(take) }
+    }
     val presetStore = remember { PresetStore(context) }
     var savingPreset by remember { mutableStateOf(false) }
     var editPreset by remember { mutableStateOf<Preset?>(null) }
@@ -128,7 +132,7 @@ fun MasterScreen(
         measuring = cached == null
         measureProgress = 0f
         val a = cached ?: withContext(Dispatchers.IO) {
-            runCatching { MasterEngine.measure(rawPath, take.id, take.durSec) { measureProgress = it } }.getOrNull()
+            runCatching { MasterEngine.measure(take.rawPath, take.id, take.durSec) { measureProgress = it } }.getOrNull()
                 ?.also { waveDb.putAnalysis(take.id, take.sizeBytes, it) }
         }
         analysis = a
@@ -252,7 +256,7 @@ fun MasterScreen(
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     versions.forEach { v ->
-                        val custom = v.name.isNotBlank() && v.name != stem && v.name != "orig"
+                        val custom = v.name.isNotBlank() && v.name != stem && v.name != MasterEngine.slug(take.name, take.id) && v.name != "orig"
                         val base = if (custom) v.name else if (v.version == 0) "orig" else "v${v.version}"
                         VersionChip(
                             label = "$base · ${v.format}",
@@ -288,7 +292,7 @@ fun MasterScreen(
                         scope.launch {
                             val ver = withContext(Dispatchers.IO) {
                                 runCatching {
-                                    MasterEngine.render(rawPath, takeDir, stem, MasterEngine.Params(target, drive, ceiling, format), analysis, settings.keep, clean, trim)
+                                    MasterEngine.render(take.rawPath, takeDir, stem, MasterEngine.Params(target, drive, ceiling, format), analysis, settings.keep, clean, trim)
                                 }.getOrDefault(-1)
                             }
                             rendering = false
@@ -297,11 +301,11 @@ fun MasterScreen(
                                 versions = withContext(Dispatchers.IO) {
                                     MasterEngine.writeDefaultVersion(takeDir, ver)
                                     // cache the master's REAL waveform from the WAV intermediate
-                                    // (04_master.wav, present when 'keep') so library/player show
+                                    // (in work/, present when 'keep') so library/player show
                                     // the mastered shape, not a raw fallback.
                                     val tmp = File(context.cacheDir, "mastenv.wav")
                                     runCatching {
-                                        ProcessBuilder("su", "-c", "cp '$takeDir/04_master.wav' '${tmp.absolutePath}' && chmod 0644 '${tmp.absolutePath}'").start().waitFor()
+                                        TakesRepo.copyAsWav(MasterEngine.workFile(takeDir, ver), tmp.absolutePath)
                                     }
                                     if (tmp.length() > 1000) {
                                         WavUtil.fixHeader(tmp)
@@ -312,7 +316,7 @@ fun MasterScreen(
                                 }
                                 selVer = ver
                             }
-                            renderMsg = if (ver > 0) "done · ${stem}_master${ver}.$format" else "render failed — check ffmpeg"
+                            renderMsg = if (ver > 0) "done · ${MasterEngine.masterName(stem, ver, format)}" else "render failed — check ffmpeg"
                         }
                     },
                 contentAlignment = Alignment.Center,
@@ -467,11 +471,11 @@ private fun TrimWave(env: FloatArray?, start: Float, end: Float, onStart: (Float
         },
     ) {
         if (env != null && env.isNotEmpty()) {
-            val n = env.size; val gap = 2f; val w = (size.width - gap * (n - 1)) / n
+            val bars = waveBars(env, 90); val n = bars.size; val gap = 2f; val w = (size.width - gap * (n - 1)) / n
             for (i in 0 until n) {
                 val cx = (i + 0.5f) / n
-                val h = max(0.03f, env[i]) * size.height
-                drawRect(if (cx in s..e) Tok.inkLow else Tok.bg3, topLeft = Offset(i * (w + gap), (size.height - h) / 2f), size = Size(w, h))
+                val h = max(0.03f, bars[i]) * size.height
+                drawRect(if (cx in s..e) Tok.inkMid else Tok.bg3, topLeft = Offset(i * (w + gap), (size.height - h) / 2f), size = Size(w, h))
             }
         } else {
             drawRect(Tok.bg2, size = Size(size.width, 2f), topLeft = Offset(0f, size.height / 2f))

@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.oprec.capture.MasterEngine
 import com.oprec.capture.TakeFile
+import com.oprec.capture.Root
 import com.oprec.capture.TakesRepo
 import com.oprec.capture.WavUtil
 import com.oprec.capture.WaveDb
@@ -53,10 +54,10 @@ class PlaybackController(private val context: Context, private val scope: Corout
     fun playDefault(take: TakeFile, dir: String) {
         lastDir = dir
         playResolved(take) {
-            val td = "$dir/${take.id}"
+            val td = take.dir
             val v = MasterEngine.defaultMaster(td)
             if (v != null) Src("master", masterLabel(v.version), v.path, "${take.id}__m${v.version}")
-            else Src("raw", "raw", "$td/00_raw.wav", WaveDb.rawKey(take.id, take.sizeBytes))
+            else Src("raw", "raw", take.rawPath, WaveDb.rawKey(take.id, take.sizeBytes))
         }
     }
 
@@ -78,7 +79,7 @@ class PlaybackController(private val context: Context, private val scope: Corout
     /** Explicitly play the raw capture (A/B). */
     fun playRaw(take: TakeFile, dir: String) {
         lastDir = dir
-        playResolved(take) { Src("raw", "raw", "$dir/${take.id}/00_raw.wav", WaveDb.rawKey(take.id, take.sizeBytes)) }
+        playResolved(take) { Src("raw", "raw", take.rawPath, WaveDb.rawKey(take.id, take.sizeBytes)) }
     }
 
     /**
@@ -124,8 +125,7 @@ class PlaybackController(private val context: Context, private val scope: Corout
             withContext(Dispatchers.Main) { variant = v; variantLabel = label }
             val cache = File(context.cacheDir, "preview.wav")
             runCatching {
-                ProcessBuilder("su", "-c", "cp '$srcPath' '${cache.absolutePath}' && chmod 0644 '${cache.absolutePath}'")
-                    .start().waitFor()
+                Root.ok("cp ${Root.q(srcPath)} ${Root.q(cache.absolutePath)} && chmod 0644 ${Root.q(cache.absolutePath)}")
             }
             WavUtil.fixHeader(cache)
             // envelope: cached → decode-if-WAV → fall back to the take's raw waveform
