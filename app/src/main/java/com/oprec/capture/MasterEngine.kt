@@ -115,8 +115,8 @@ object MasterEngine {
         // file inside the shell and read that back: bulletproof regardless of how su pipes.
         // -ignore_length tolerates unfinalised WAV headers (data_sz=0 after a USB-yank stop).
         val safeTag = tag.replace(Regex("[^A-Za-z0-9_]"), "_")
-        val tmp = "/data/local/tmp/oprec_loudnorm_$safeTag.json"
-        val prog = "/data/local/tmp/oprec_prog_$safeTag.txt"
+        val tmp = "${Root.tmp}/oprec_loudnorm_$safeTag.json"
+        val prog = "${Root.tmp}/oprec_prog_$safeTag.txt"
         val track = onProgress != null && durSec > 0
         // -stats_period 0.15 makes ffmpeg emit -progress ~7×/s (default is 0.5s), so a
         // single take's bar creeps smoothly instead of stepping on coarse updates.

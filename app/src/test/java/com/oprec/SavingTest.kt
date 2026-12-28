@@ -21,7 +21,7 @@ class SavingTest {
     private val ms = java.time.LocalDateTime.of(2026, 12, 28, 17, 42).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
 
     @BeforeTest
-    fun ordinaryShell() { Root.shell = listOf("bash", "-c"); Root.setup = "" }
+    fun ordinaryShell() { Root.shell = listOf("bash", "-c"); Root.setup = ""; Root.tmp = root.path.substringBeforeLast("/") }
 
     @AfterTest
     fun cleanUp() { root.deleteRecursively() }

@@ -9,6 +9,7 @@ object Root {
 
     // replaced in tests, which run the same commands in an ordinary shell
     internal var shell = listOf("su", "-c")
+    internal var tmp = "/data/local/tmp"
     internal var setup = "export PATH=$FF/bin:/system/bin LD_LIBRARY_PATH=$FF/lib; "
 
     fun q(s: String) = "'" + s.replace("'", "'\\''") + "'"
