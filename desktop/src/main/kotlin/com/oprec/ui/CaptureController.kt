@@ -60,6 +60,7 @@ class CaptureController(
     }
 
     init {
+        backend.isKnown = { setStore.matching(it) != null }
         backend.setMonitor(settings.monitor)
         backend.onLevel = { l, r -> engine.feed(l, r) }
         scope.launch {

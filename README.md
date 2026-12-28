@@ -12,7 +12,8 @@ FLAC. One cable, no DAW. For **Linux** and **rooted Android** phones.
 - **Mastering in one click:** three presets, or your own loudness, drive and ceiling
 - **Nothing is overwritten:** the original take and every master are kept
 - **Live sound:** hear the OP-XY through your computer while you record
-- **Other devices too:** SP-404 MK2 and other class-compliant USB audio devices
+- **More than the OP-XY:** knows the SP-404 MK2 and Synthux Simple Touch 2, and you can
+  [add your own device](#devices)
 
 ## Install on Linux
 
@@ -78,6 +79,45 @@ A quiet recording is fine: mastering raises the level.
 |---|---|
 | Takes and masters | `~/Music/OP-Rec`, one folder per take |
 | Settings | `~/.config/op-rec` |
+
+## Devices
+
+<img src="docs/images/settings.png" alt="Settings with the device sets" width="260" align="right">
+
+OP-Rec recognises these by name and switches to them, with the right settings, when you plug them in:
+
+| Device | Live sound | Notes |
+|---|---|---|
+| Teenage Engineering OP-XY | +0 dB | stereo, 44.1 kHz |
+| Roland SP-404 MK2 | +18 dB | quiet over USB, so the live sound is raised |
+| Synthux Academy Simple Touch 2 | +0 dB | needs firmware that sends audio over USB |
+
+The live sound setting changes only what you hear, not the recording. For devices that run at
+48 kHz, set **sample rate** to 48K in the settings, so nothing is converted.
+
+### Add your own
+
+Any device that your computer sees as a USB audio input can be recorded. A **device set** makes
+OP-Rec recognise it and remember its settings:
+
+1. Plug it in. If OP-Rec shows another input, click the device name at the top until yours appears.
+2. Open **set** and press **+** next to *device sets*.
+3. Type a name. The *device match* field is the text OP-Rec looks for in the device's name. It is
+   filled in for you with the connected device; a shorter part of the name works too.
+4. Press **create**, then set the live sound level and the loudness for masters.
+
+Not sure what your device is called? On Linux, run `arecord -l`. The name is in the first square
+brackets, here `SP-404MKII`:
+
+```
+card 2: SP404MKII [SP-404MKII], device 0: USB Audio [USB Audio]
+```
+
+If your device is not in that list, it does not send audio over USB. The Arturia MicroFreak, for
+example, only sends MIDI, so connect its audio output to an audio interface and record that.
+
+Got one working that others may have? [Tell us its name](https://github.com/vicquick/op-rec/issues/new/choose)
+and it can be built in.
 
 ## If something does not work
 

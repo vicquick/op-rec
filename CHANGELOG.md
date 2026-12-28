@@ -17,6 +17,8 @@ on-device mastering via ffmpeg.
 - One-line installer for every distribution. The `.deb` installs `ffmpeg` and `alsa-utils` too, and
   now works from Ubuntu 22.04 and Debian 12 on.
 - Automatic tests, and a trial install on five Linux systems before each release.
+- Every device with a set, such as the SP-404 MK2, is now chosen before the built-in microphone,
+  not only the OP-XY.
 - The window fits on small laptop screens.
 - The listening gain of a device set no longer ends up in the recording.
 - Android: no changes besides the version number.

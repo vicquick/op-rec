@@ -33,6 +33,7 @@ class CaptureTest {
             cd '${dir.path}'
             if [ "${'$'}1" = -l ]; then
               [ -e card0 ] && echo 'card 0: PCH [HDA Intel PCH], device 0: ALC [ALC Analog]'
+              [ -e card2 ] && echo 'card 2: SP404MKII [SP-404MKII], device 0: USB Audio [USB Audio]'
               [ -e card1 ] && echo 'card 1: OPXY [OP-XY], device 0: USB Audio [USB Audio]'
               exit 0
             fi
@@ -79,6 +80,18 @@ class CaptureTest {
 
         opxy.delete()
         waitFor("bars drop after unplugging") { cap.device?.card == 0 && level() == 0f }
+    }
+
+    @Test
+    fun `a device with a set is chosen before the microphone, and the OP-XY before both`() {
+        laptop.createNewFile()
+        waitFor("laptop input") { cap.device?.card == 0 }
+        val sp404 = File(dir, "card2").apply { createNewFile() }
+        waitFor("SP-404 selected with its set") { cap.device?.card == 2 && cap.activeSet?.id == "sp404" }
+        opxy.createNewFile()
+        waitFor("OP-XY selected with its set") { cap.device?.card == 1 && cap.activeSet?.id == "op-xy" }
+        opxy.delete(); sp404.delete()
+        waitFor("back to the laptop") { cap.device?.card == 0 }
     }
 
     @Test

@@ -1,6 +1,7 @@
 **Linux**
 
 - Plugging in the OP-XY while OP-Rec is open now switches to it. Before, the bars stayed on the old input.
+- The SP-404 MK2, Simple Touch 2 and devices you add yourself are now selected automatically too.
 - Unplugging during a recording keeps the take.
 - Steadier live sound, without clicks.
 - Much less CPU use: about 3% of one core instead of over 100% in our test.

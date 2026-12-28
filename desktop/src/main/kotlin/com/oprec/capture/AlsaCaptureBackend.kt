@@ -55,14 +55,21 @@ class AlsaCaptureBackend(private val arecord: String = "arecord") {
         }
     }
 
-    /** OP-XY (or another class-compliant interface) if present; else the first capture
-     *  card; repeated calls with >1 candidate cycle through them (poor-man's picker). */
+    /** Says whether a device set exists for this ALSA name. */
+    @Volatile var isKnown: (String) -> Boolean = { false }
+
+    /** The OP-XY if present, else a device with a device set, else any USB device, else the first
+     *  input, usually the built-in microphone. Keeps the choice until something is plugged in or out. */
     fun detectDevice(): DeviceInfo? {
         val all = listDevices()
         if (all.isEmpty()) { lastCandidates = emptyList(); return null }
         if (all.map { it.card to it.dev } != lastCandidates.map { it.card to it.dev }) {
             lastCandidates = all
-            cycleIdx = all.indexOfFirst { it.rawName.contains("OP-XY", ignoreCase = true) }.coerceAtLeast(0)
+            cycleIdx = listOf<(DeviceInfo) -> Boolean>(
+                { it.rawName.contains("OP-XY", ignoreCase = true) },
+                { isKnown(it.rawName) },
+                { File("/proc/asound/card${it.card}/usbid").exists() },
+            ).firstNotNullOfOrNull { rule -> all.indexOfFirst(rule).takeIf { it >= 0 } } ?: 0
             return all[cycleIdx]
         }
         return all.getOrNull(cycleIdx) ?: all.first()
