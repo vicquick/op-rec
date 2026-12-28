@@ -16,8 +16,20 @@ android {
         versionName = "0.2.1"
     }
 
+    // Release signing comes from the environment (see .github/workflows/release.yml).
+    val keystore = System.getenv("OPREC_KEYSTORE")
+    if (!keystore.isNullOrEmpty()) {
+        signingConfigs.create("release") {
+            storeFile = file(keystore)
+            storePassword = System.getenv("OPREC_KEYSTORE_PASSWORD")
+            keyAlias = "op-rec"
+            keyPassword = System.getenv("OPREC_KEYSTORE_PASSWORD")
+        }
+    }
+
     buildTypes {
         getByName("release") {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

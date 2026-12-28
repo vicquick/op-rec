@@ -1,30 +1,58 @@
 # OP-Rec
 
-Own Android USB-audio recorder + on-device club-mastering for the **Teenage Engineering OP-XY**.
-Built for a rooted OnePlus 8 Pro / LineageOS 23.2 (Android 16). Replaces USB Audio Recorder PRO
-(which crash-loops on Android 16) with something we own end to end: bit-perfect USB-C capture →
-on-device master to a punchy club MP3 → every intermediate file kept.
+Record a **Teenage Engineering OP-XY** (or another class-compliant USB audio device) over USB-C,
+then master the take to a loud, club-ready file. Every step is kept, so nothing is overwritten.
 
-## Status
-- [x] **P0 spike — PASSED** (2026-06-30). Stock LineageOS kernel exposes the OP-XY as ALSA
-      `card 1 [OPXY]`, capture node `/dev/snd/pcmC1D0c`, `S32_LE / 44100 / stereo`. No kernel
-      rebuild needed.
-- [ ] P1 — Termux bootstrap: `tinycap → loudnorm → alimiter → mp3` chain on-device (proof).
-- [ ] P2 — Mastering engine (bundled static ffmpeg) + non-destructive file pipeline.
-- [ ] P3 — Compose APK: instrument UI + live level meter, waveform, A/B.
-- [ ] P4 — Native libusb UAC driver (no-root, portable) — stretch.
+There are two versions with the same interface: **Android** and **Linux**.
 
-## Why
-- `ffmpeg-kit` is archived (Jun 2025) → we bundle our own static ffmpeg.
-- Android's public USB API has **no isochronous** transfer → USB audio needs either a native
-  libusb driver (hard, Path B) or **root + kernel `snd-usb-audio` via tinyalsa** (Path A, shipping).
-- We're rooted and build our own kernels, so Path A is the pragmatic win.
+![OP-Rec on Linux](desktop-ui.png)
 
-## Layout
-- `docs/PLAN.md` — full architecture, DSP chain, UI design, roadmap.
-- `termux/` — P1 on-device bootstrap scripts (capture + master).
-- `app/` — Compose APK (P2+).
+## Features
 
-## The chain (validated on `shimmer.wav`)
-Raw −19.3 LUFS → 2-pass `loudnorm` (transparent) or `volume + alimiter` (club punch) → −9 LUFS,
-ceiling −1 dBTP → 320k MP3 / FLAC. Every step a toggle, every intermediate saved.
+- Live level meter in true dBFS, with peak hold
+- Lossless recording: 32-bit WAV, 44.1 kHz stereo from the OP-XY
+- Mastering with ffmpeg: loudness target, limiter and ceiling, to MP3 or FLAC
+- Versioned masters, waveforms and loudness analysis for every take
+- Device sets with their own monitor gain and loudness target
+
+## Install
+
+Downloads are on the [releases page](../../releases).
+
+### Linux (x86-64)
+
+Needs `arecord` (alsa-utils) and `ffmpeg`. Java is included.
+
+- **Debian, Ubuntu:** install the `.deb`.
+- **Other distributions:** unpack the `.tar.gz` and run `op-rec/bin/op-rec`.
+
+Takes are saved in `~/Music/OP-Rec`, settings in `~/.config/op-rec`.
+
+### Android (12 or newer, arm64)
+
+**A rooted phone is required**, because Android has no public API for this kind of USB audio.
+Developed on one device: a OnePlus 8 Pro with LineageOS 23.2 and KernelSU.
+
+1. Install the APK and grant it root access.
+2. For analysis and mastering, install ffmpeg in Termux, then run `scripts/stage-ffmpeg.sh`
+   from a computer connected through adb. Recording works without this.
+
+## Connecting the OP-XY
+
+Turn the OP-XY **off**, plug it in, then turn it **on**. If it is already on when you plug it in,
+it acts as the USB host and no audio device appears.
+
+## Build
+
+JDK 17 and Gradle 8.10+. The Android app also needs the Android SDK (platform 35).
+
+```sh
+gradle :desktop:run                    # run the Linux app
+gradle :desktop:createDistributable    # Linux app folder
+gradle :app:assembleDebug              # Android APK
+```
+
+More in [docs/BUILD.md](docs/BUILD.md). Third-party parts are listed in
+[THIRD_PARTY.md](THIRD_PARTY.md).
+
+OP-Rec is not affiliated with or endorsed by Teenage Engineering.

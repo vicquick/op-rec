@@ -10,7 +10,7 @@
 | JDK | 17 (temurin) |
 | compileSdk / targetSdk | 35 · minSdk 31 |
 
-No Gradle wrapper jar is committed (the server has no Gradle). CI installs Gradle via the
+No Gradle wrapper jar is committed. CI installs Gradle via the
 setup-gradle action and runs `gradle :app:assembleDebug`. To build locally with Android
 Studio, let it generate the wrapper, or run with a system Gradle 8.10+.
 

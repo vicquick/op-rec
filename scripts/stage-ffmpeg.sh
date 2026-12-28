@@ -9,8 +9,8 @@
 #
 # Run once after install (and again only if Termux's ffmpeg is upgraded). ~56 MB, 81 libs.
 set -e
-DEV="${1:-PHONE_ADDRESS:5555}"
-adb connect "$DEV" >/dev/null 2>&1 || true
+# Usage: scripts/stage-ffmpeg.sh [adb-serial]
+DEV="${1:-$(adb get-serialno)}"
 
 adb -s "$DEV" shell 'su -c "sh -s"' <<'REMOTE'
 set -e
@@ -43,7 +43,7 @@ done < "$seen"
 rm -f "$seen"
 
 chmod -R 0755 "$DST"
-chown -R 10178:10178 "$DST" 2>/dev/null || chown -R $(stat -c %u /data/data/com.oprec):$(stat -c %g /data/data/com.oprec) "$DST"
+chown -R $(stat -c %u /data/data/com.oprec):$(stat -c %g /data/data/com.oprec) "$DST"
 restorecon -R "$DST" 2>/dev/null || true
 
 echo "staged: $(ls "$DST/bin") + $(ls "$DST/lib" | wc -l) libs"

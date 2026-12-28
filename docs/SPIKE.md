@@ -14,7 +14,7 @@ Path A (root + ALSA via tinyalsa) proven end-to-end on the OP8P
 `snd-usb-audio` is built into the stock kernel — **no custom kernel needed**.
 
 ## Capture works
-- `tinycap` v1.1.1 cross-pushed from the server, compiled on-device with Termux clang
+- `tinycap` v1.1.1 compiled on-device with Termux clang
   (root + `LD_LIBRARY_PATH=$PREFIX/lib`), 30 KB binary at `/data/local/tmp/tinycap`.
 - 18 s capture: `tinycap out.wav -D 1 -d 0 -c 2 -r 44100 -b 32`
   → 793,617 frames @ 44.1k = 18.00 s, `pcm_s32le`, 6.3 MB.

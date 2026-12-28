@@ -19,8 +19,8 @@ Two real paths:
 ### Path A — ROOT + ALSA (recommended, ship now)
 The Linux kernel already has a UAC driver: `snd-usb-audio`. When the OP-XY is plugged in, the kernel binds it and exposes a capture PCM at `/dev/snd/pcmC{N}D0c`. With **root** we read that PCM directly with **tinyalsa** (`tinycap`) — no alsa-lib, no HAL, no isochronous code of our own. The kernel does the iso heavy lifting; we get bit-perfect PCM identical to `arecord` on the laptop.
 - We are rooted (KernelSU-Next). ✅
-- If `snd-usb-audio` isn't built into the LineageOS kernel, **we build kernels already** (`the kernel build folder`) — add `CONFIG_SND_USB_AUDIO=y` and reflash. So even the worst case is a path we own. ✅
-- Tradeoff: needs root, OP8P-specific. That's fine — it's *your* phone.
+- If `snd-usb-audio` isn't built into the LineageOS kernel, build one with `CONFIG_SND_USB_AUDIO=y` and reflash.
+- Tradeoff: needs root, OP8P-specific. Tested only on that phone.
 
 ### Path B — NATIVE libusb UAC driver (no-root, the "real driver", later)
 Reimplement what USBARP does: NDK + libusb, grab the raw fd from `UsbDeviceConnection.getFileDescriptor()`, `libusb_wrap_sys_device()`, claim the UAC streaming interface, select the alt-setting with the iso IN endpoint, submit iso URBs via usbfs (`USBDEVFS_SUBMITURB`), depacketize PCM, follow the async feedback endpoint for clock drift. Handle UAC1 vs UAC2, 24/32-bit, 44.1/48/96k.
