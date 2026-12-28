@@ -54,7 +54,7 @@ class TakesController(
                 val m = withContext(Dispatchers.IO) {
                     snap.mapNotNull { t ->
                         val e = (if (t.mastered) waveDb.getMasterEnv(t.id) else null)
-                            ?: waveDb.rawEnvelope(t.id, t.sizeBytes, File(settings.path, "${t.id}/00_raw.wav"))
+                            ?: waveDb.rawEnvelope(t.id, t.sizeBytes, File(t.rawPath))
                         e?.let { t.id to it }
                     }.toMap()
                 }

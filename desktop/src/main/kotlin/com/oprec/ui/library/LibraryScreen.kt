@@ -165,12 +165,15 @@ fun LibraryScreen(
                         onOpen = { onOpen(t) },
                         onRename = { renaming = t },
                         onOpenInFiles = {
-                            val ok = FileOpener.openFolder("${settings.path}/${t.id}")
+                            val ok = FileOpener.openFolder(t.dir)
                             if (!ok) filesMsg = "no files app handled that folder"
                         },
                         onDelete = {
                             scope.launch {
-                                withContext(Dispatchers.IO) { runCatching { TakesRepo.delete(settings.path, t.id); waveDb.deleteTake(t.id) } }
+                                val ok = withContext(Dispatchers.IO) {
+                                    TakesRepo.delete(t).also { if (it) waveDb.deleteTake(t.id) }
+                                }
+                                if (!ok) filesMsg = "could not move the take to the trash, so nothing was deleted"
                                 if (isCurrent) pc.close()
                                 tc.refresh()
                             }
@@ -220,7 +223,7 @@ fun LibraryScreen(
             title = "rename take", initial = t.name,
             onConfirm = { newName ->
                 renaming = null
-                scope.launch { withContext(Dispatchers.IO) { runCatching { TakesRepo.rename(settings.path, t.id, newName) } }; tc.refresh() }
+                scope.launch { withContext(Dispatchers.IO) { runCatching { TakesRepo.rename(t, newName) } }; tc.refresh() }
             },
             onDismiss = { renaming = null },
         )

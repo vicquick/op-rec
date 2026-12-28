@@ -60,7 +60,15 @@ class WaveDb {
     /** The waveform of a raw take, made from the file when it is not known yet, as for copied takes. */
     fun rawEnvelope(id: String, size: Long, raw: File): FloatArray? {
         val key = rawKey(id, size)
-        return get(key) ?: WavUtil.envelope(raw).takeIf { it.any { v -> v > 0f } }?.also { put(key, it) }
+        get(key)?.let { return it }
+        if (!raw.isFile) return null
+        val wav = if (raw.extension == "wav") raw else File.createTempFile("oprec_wave", ".wav")
+        try {
+            if (wav != raw && !MasterEngine.toWav(raw, wav)) return null
+            return WavUtil.envelope(wav).takeIf { it.any { v -> v > 0f } }?.also { put(key, it) }
+        } finally {
+            if (wav != raw) wav.delete()
+        }
     }
 
     fun getMasterEnv(id: String): FloatArray? = try {

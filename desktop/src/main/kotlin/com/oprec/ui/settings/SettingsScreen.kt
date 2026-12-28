@@ -122,6 +122,7 @@ fun SettingsScreen(settings: AppSettings, setStore: SetStore, cap: CaptureContro
             Section("master defaults")
             PickRow("target loudness", "${"%.1f".format(settings.targetLufs)} LUFS") { dialog = "lufs" }
             PickRow("format", settings.format.uppercase()) { dialog = "fmt" }
+            ToggleRow("store originals as flac", settings.flac) { settings.flac = !settings.flac; settings.persist() }
             ToggleRow("keep intermediates", settings.keep) { settings.keep = !settings.keep; settings.persist() }
             ToggleRow("auto-master on stop", settings.auto) { settings.auto = !settings.auto; settings.persist() }
 

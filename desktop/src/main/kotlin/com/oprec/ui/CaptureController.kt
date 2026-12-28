@@ -15,6 +15,7 @@ import com.oprec.ui.record.MeterEngine
 import com.oprec.ui.record.introEase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -50,6 +51,8 @@ class CaptureController(
     val backendLabel = "ALSA · arecord"
 
     private var shown = 0L
+    private var stopping: Job? = null
+    private var recordedFrom: String? = null
     private var currentTakeId: String? = null
     private var recStartMs = 0L
 
@@ -116,50 +119,46 @@ class CaptureController(
 
     fun stopRecord() {
         recording = false
-        scope.launch(Dispatchers.IO) { runCatching { backend.stop() }; reconcileMonitor() }
+        recordedFrom = activeSet?.name?.replace('\n', ' ') ?: device?.name
+        stopping = scope.launch(Dispatchers.IO) { runCatching { backend.stop() }; reconcileMonitor() }
         pendingName = currentTakeId
     }
 
+    /** Names the take, then does the slow parts in the background: FLAC, waveform, auto-master. */
     fun confirmKeep(name: String) {
-        val id = pendingName
+        val id = pendingName ?: return
+        val from = recordedFrom
         pendingName = null
-        if (id != null) {
-            if (name.isNotBlank()) scope.launch(Dispatchers.IO) { runCatching { TakesRepo.rename(settings.path, id, name) } }
-            prewarm(id)
-            if (settings.auto) autoMaster(id, name)
-        }
-        takesVersion++
-    }
-
-    private fun autoMaster(id: String, name: String) {
-        scope.launch(Dispatchers.IO) {
-            runCatching {
-                val dir = "${settings.path}/$id"
-                val a = MasterEngine.measure("$dir/00_raw.wav")
-                MasterEngine.render("$dir/00_raw.wav", dir, MasterEngine.slug(name, id), MasterEngine.Params(settings.targetLufs, 2f, -1f, settings.format), a, settings.keep, false)
+        scope.launch {
+            val take = withContext(Dispatchers.IO) {
+                stopping?.join()
+                val fresh = TakesRepo.load(File(settings.path, id)) ?: return@withContext null
+                runCatching { TakesRepo.rename(fresh, name, from) }.getOrDefault(fresh)
             }
+            takesVersion++
+            if (take == null) return@launch
+            withContext(Dispatchers.IO) {
+                val kept = if (settings.flac) runCatching { TakesRepo.compress(take) }.getOrDefault(take) else take
+                waveDb.rawEnvelope(kept.id, kept.sizeBytes, File(kept.rawPath))
+                if (settings.auto) runCatching {
+                    val a = MasterEngine.measure(kept.rawPath, kept.id)
+                    val stem = TakesRepo.safeName(kept.name).ifEmpty { "take" }
+                    MasterEngine.render(kept.rawPath, kept.dir, stem, MasterEngine.Params(settings.targetLufs, 2f, -1f, settings.format), a, settings.keep, false)
+                }
+            }
+            takesVersion++
         }
     }
 
     fun discard() {
-        val id = pendingName
+        val id = pendingName ?: return
         pendingName = null
-        if (id != null) scope.launch(Dispatchers.IO) { runCatching { TakesRepo.delete(settings.path, id) } }
-        takesVersion++
-    }
-
-    /** Pre-compute + cache the waveform so the take plays back instantly. */
-    private fun prewarm(id: String) {
-        scope.launch(Dispatchers.IO) {
-            runCatching {
-                val src = File("${settings.path}/$id/00_raw.wav")
-                val tmp = File.createTempFile("oprec_warm", ".wav")
-                src.copyTo(tmp, overwrite = true)
-                val size = tmp.length()
-                WavUtil.fixHeader(tmp)
-                waveDb.put(WaveDb.rawKey(id, size), WavUtil.envelope(tmp))
-                tmp.delete()
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                stopping?.join()
+                TakesRepo.load(File(settings.path, id))?.let { TakesRepo.delete(it) }
             }
+            takesVersion++
         }
     }
 

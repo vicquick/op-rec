@@ -25,6 +25,15 @@ object WavUtil {
         return ((fileSize - 44) / byteRate).toInt().coerceAtLeast(0)
     }
 
+    /** Length of a FLAC file, from its first 44 bytes. */
+    fun flacDurationSec(head: ByteArray): Int {
+        if (head.size < 26 || String(head, 0, 4, Charsets.US_ASCII) != "fLaC") return 0
+        fun u(i: Int) = head[i].toLong() and 0xff
+        val rate = (u(18) shl 12) or (u(19) shl 4) or (u(20) shr 4)
+        val samples = ((u(21) and 0x0f) shl 32) or (u(22) shl 24) or (u(23) shl 16) or (u(24) shl 8) or u(25)
+        return if (rate > 0) (samples / rate).toInt() else 0
+    }
+
     /** Rewrite data_sz/riff_sz to match real file length (so players read the whole file). */
     fun fixHeader(f: File) {
         try {

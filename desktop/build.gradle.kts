@@ -16,6 +16,7 @@ dependencies {
     implementation(compose.materialIconsExtended)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.8.1")
     implementation("org.xerial:sqlite-jdbc:3.46.1.3")
+    implementation("org.json:json:20240303")
     testImplementation(kotlin("test"))
 }
 

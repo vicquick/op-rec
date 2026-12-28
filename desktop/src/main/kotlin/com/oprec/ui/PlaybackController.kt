@@ -47,10 +47,10 @@ class PlaybackController(private val scope: CoroutineScope, private val waveDb: 
     fun playDefault(take: TakeFile, dir: String) {
         lastDir = dir
         playResolved(take) {
-            val td = "$dir/${take.id}"
+            val td = take.dir
             val v = com.oprec.capture.MasterEngine.defaultMaster(td)
             if (v != null) Src("master", masterLabel(v.version), v.path, "${take.id}__m${v.version}")
-            else Src("raw", "raw", "$td/00_raw.wav", WaveDb.rawKey(take.id, take.sizeBytes))
+            else Src("raw", "raw", take.rawPath, WaveDb.rawKey(take.id, take.sizeBytes))
         }
     }
 
@@ -69,7 +69,7 @@ class PlaybackController(private val scope: CoroutineScope, private val waveDb: 
 
     fun playRaw(take: TakeFile, dir: String) {
         lastDir = dir
-        playResolved(take) { Src("raw", "raw", "$dir/${take.id}/00_raw.wav", WaveDb.rawKey(take.id, take.sizeBytes)) }
+        playResolved(take) { Src("raw", "raw", take.rawPath, WaveDb.rawKey(take.id, take.sizeBytes)) }
     }
 
     fun skipTake(delta: Int) {

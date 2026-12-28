@@ -79,7 +79,7 @@ class AnalysisController(
                     gate.withPermit {
                         withContext(Dispatchers.Main) { inFlight[t.id] = 0f }
                         val a = runCatching {
-                            MasterEngine.measure("${settings.path}/${t.id}/00_raw.wav", t.id, t.durSec) { p ->
+                            MasterEngine.measure(t.rawPath, t.id, t.durSec) { p ->
                                 inFlight[t.id] = p
                             }
                         }.getOrNull()

@@ -50,11 +50,11 @@ class MasterTest {
         assertTrue(a.i < -25f, "the test take should be quiet, is ${a.i} LUFS")
 
         val club = MasterEngine.Params(-9f, 3f, -1f, "mp3")
-        assertEquals(1, MasterEngine.render(raw.path, take.path, "night-bus", club, a, keep = false, clean = false))
-        assertEquals(2, MasterEngine.render(raw.path, take.path, "night-bus", club.copy(targetLufs = -16f, drive = 0f, format = "flac"), a, keep = false, clean = false))
+        assertEquals(1, MasterEngine.render(raw.path, take.path, "night bus", club, a, keep = false, clean = false))
+        assertEquals(2, MasterEngine.render(raw.path, take.path, "night bus", club.copy(targetLufs = -16f, drive = 0f, format = "flac"), a, keep = false, clean = false))
 
         val names = MasterEngine.listMasters(take.path).map { it.fileName }
-        assertEquals(listOf("night-bus_master1.mp3", "night-bus_master2.flac"), names)
+        assertEquals(listOf("night bus (master 1).mp3", "night bus (master 2).flac"), names)
         val loud = loudness(File(take, names[0]))
         val mellow = loudness(File(take, names[1]))
         assertTrue(abs(loud + 9f) < 2f, "club should be near -9 LUFS, is ${loud}")
@@ -65,7 +65,7 @@ class MasterTest {
     @Test
     fun `takes are listed with name, length and master`() {
         quietTake()
-        TakesRepo.rename(root.path, take.name, "night bus")
+        TakesRepo.rename(TakesRepo.list(root.path).single(), "night bus")
         val t = TakesRepo.list(root.path).single()
         assertEquals("night bus", t.name)
         assertEquals(8, t.durSec)

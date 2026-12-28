@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oprec.capture.MasterEngine
 import com.oprec.capture.TakeFile
+import com.oprec.capture.TakesRepo
 import com.oprec.capture.WavUtil
 import com.oprec.ui.waveBars
 import com.oprec.capture.WaveDb
@@ -89,8 +90,7 @@ fun MasterScreen(
     onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val takeDir = "${settings.path}/${take.id}"
-    val rawPath = "$takeDir/00_raw.wav"
+    val takeDir = take.dir
 
     var analysis by remember { mutableStateOf<MasterEngine.Analysis?>(null) }
     var measuring by remember { mutableStateOf(true) }
@@ -110,9 +110,9 @@ fun MasterScreen(
     var selVer by remember { mutableStateOf<Int?>(null) }
     var editVer by remember { mutableStateOf<MasterEngine.MasterVersion?>(null) }
     val rendered = versions.isNotEmpty()
-    val stem = remember(take.id, take.name) { MasterEngine.slug(take.name, take.id) }
+    val stem = remember(take.id, take.name) { TakesRepo.safeName(take.name).ifEmpty { "take" } }
     val env by produceState<FloatArray?>(null, take.id, take.sizeBytes) {
-        value = withContext(Dispatchers.IO) { waveDb.rawEnvelope(take.id, take.sizeBytes, File(settings.path, "${take.id}/00_raw.wav")) }
+        value = withContext(Dispatchers.IO) { waveDb.rawEnvelope(take.id, take.sizeBytes, File(take.rawPath)) }
     }
     val presetStore = remember { PresetStore() }
     var savingPreset by remember { mutableStateOf(false) }
@@ -130,7 +130,7 @@ fun MasterScreen(
         measuring = cached == null
         measureProgress = 0f
         val a = cached ?: withContext(Dispatchers.IO) {
-            runCatching { MasterEngine.measure(rawPath, take.id, take.durSec) { measureProgress = it } }.getOrNull()
+            runCatching { MasterEngine.measure(take.rawPath, take.id, take.durSec) { measureProgress = it } }.getOrNull()
                 ?.also { waveDb.putAnalysis(take.id, take.sizeBytes, it) }
         }
         analysis = a
@@ -254,7 +254,7 @@ fun MasterScreen(
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     versions.forEach { v ->
-                        val custom = v.name.isNotBlank() && v.name != stem && v.name != "orig"
+                        val custom = v.name.isNotBlank() && v.name != stem && v.name != MasterEngine.slug(take.name, take.id) && v.name != "orig"
                         val base = if (custom) v.name else if (v.version == 0) "orig" else "v${v.version}"
                         VersionChip(
                             label = "$base · ${v.format}",
@@ -290,7 +290,7 @@ fun MasterScreen(
                         scope.launch {
                             val ver = withContext(Dispatchers.IO) {
                                 runCatching {
-                                    MasterEngine.render(rawPath, takeDir, stem, MasterEngine.Params(target, drive, ceiling, format), analysis, settings.keep, clean, trim)
+                                    MasterEngine.render(take.rawPath, takeDir, stem, MasterEngine.Params(target, drive, ceiling, format), analysis, settings.keep, clean, trim)
                                 }.getOrDefault(-1)
                             }
                             rendering = false
@@ -299,10 +299,10 @@ fun MasterScreen(
                                 versions = withContext(Dispatchers.IO) {
                                     MasterEngine.writeDefaultVersion(takeDir, ver)
                                     // cache the master's REAL waveform from the WAV intermediate
-                                    // (04_master.wav, present when 'keep') so library/player show
+                                    // (in work/, present when 'keep') so library/player show
                                     // the mastered shape, not a raw fallback.
                                     val tmp = File.createTempFile("oprec_mastenv", ".wav")
-                                    runCatching { File("$takeDir/04_master.wav").copyTo(tmp, overwrite = true) }
+                                    runCatching { File(MasterEngine.workFile(takeDir, ver)).copyTo(tmp, overwrite = true) }
                                     if (tmp.length() > 1000) {
                                         WavUtil.fixHeader(tmp)
                                         WavUtil.envelope(tmp).takeIf { e -> e.any { it > 0f } }?.let { waveDb.put("${take.id}__m$ver", it) }
@@ -312,7 +312,7 @@ fun MasterScreen(
                                 }
                                 selVer = ver
                             }
-                            renderMsg = if (ver > 0) "done · ${stem}_master${ver}.$format" else "render failed — check ffmpeg"
+                            renderMsg = if (ver > 0) "done · ${MasterEngine.masterName(stem, ver, format)}" else "render failed — check ffmpeg"
                         }
                     },
                 contentAlignment = Alignment.Center,
@@ -359,7 +359,7 @@ fun MasterScreen(
             onDelete = {
                 scope.launch {
                     versions = withContext(Dispatchers.IO) {
-                        MasterEngine.deleteMaster(v.path)
+                        if (!MasterEngine.deleteMaster(v.path)) renderMsg = "could not move it to the trash, nothing was deleted"
                         MasterEngine.listMasters(takeDir)
                     }
                     // deleting the default hands the role to the newest survivor
