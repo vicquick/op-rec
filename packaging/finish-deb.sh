@@ -15,6 +15,14 @@ entry=$(find "$d/p/opt/op-rec/lib" -maxdepth 1 -name '*.desktop')
 sed -i -E 's/^Name=.*/Name=OP-Rec/; s/^Comment=.*/Comment=Record the OP-XY over USB and master the take/; s/^Categories=.*/Categories=AudioVideo;Audio;Recorder;/' "$entry"
 echo 'StartupWMClass=com-oprec-desktop-MainKt' >> "$entry"
 
+# As a plain packaged file, the entry needs no install script. jpackage's own script fails on
+# systems without a desktop, and then the whole installation fails.
+mkdir -p "$d/p/usr/share/applications"
+mv "$entry" "$d/p/usr/share/applications/op-rec.desktop"
+entry=$d/p/usr/share/applications/op-rec.desktop
+sed -i '/^MimeType=$/d' "$entry"
+rm -f "$d"/p/DEBIAN/{preinst,postinst,prerm,postrm}
+
 dpkg-deb --root-owner-group -b "$d/p" "$2" >/dev/null
 dpkg-deb -f "$2" Package Version Depends Maintainer
 cat "$entry"
