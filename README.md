@@ -33,7 +33,8 @@ Takes are saved in `~/Music/OP-Rec`, settings in `~/.config/op-rec`.
 **A rooted phone is required**, because Android has no public API for this kind of USB audio.
 Developed on one device: a OnePlus 8 Pro with LineageOS 23.2 and KernelSU.
 
-1. Install the APK and grant it root access.
+1. Install the APK and grant it root access. Releases do not include a signed APK yet, so build it
+   yourself for now (see [Build](#build)).
 2. For analysis and mastering, install ffmpeg in Termux, then run `scripts/stage-ffmpeg.sh`
    from a computer connected through adb. Recording works without this.
 

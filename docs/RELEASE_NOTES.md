@@ -1,7 +1,8 @@
-First public release, for Android and Linux.
+First public release, for Linux (x86-64).
 
-- **Android:** `.apk`, for a rooted phone with Android 12 or newer (arm64). Mastering needs ffmpeg, see the README.
 - **Debian, Ubuntu:** `.deb`
-- **Other Linux:** `.tar.gz`, unpack it and run `op-rec/bin/op-rec`
+- **Other distributions:** `.tar.gz`, unpack it and run `op-rec/bin/op-rec`
 
-If you have an earlier APK, uninstall it first: this release is signed with a new key.
+Needs `arecord` (alsa-utils) and `ffmpeg`. Java is included.
+
+The Android app is in the source code. A signed APK is not part of this release yet.

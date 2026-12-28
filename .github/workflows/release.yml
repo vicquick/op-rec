@@ -1,6 +1,7 @@
 name: release
 
-# Push a tag such as v0.2.1 to build both apps and draft a release.
+# Push a tag such as v0.2.1 to build the apps and draft a release.
+# The APK is only included when the signing secrets are set.
 on:
   push:
     tags: [ 'v*' ]
@@ -31,19 +32,22 @@ jobs:
           KEYSTORE_B64: ${{ secrets.OPREC_KEYSTORE_B64 }}
           OPREC_KEYSTORE_PASSWORD: ${{ secrets.OPREC_KEYSTORE_PASSWORD }}
         run: |
-          test -n "$KEYSTORE_B64" || { echo "OPREC_KEYSTORE_B64 is not set"; exit 1; }
+          mkdir -p dist
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::warning::No signing key, so this release has no APK"
+            exit 0
+          fi
           export OPREC_KEYSTORE="$RUNNER_TEMP/op-rec.jks"
           base64 -d <<<"$KEYSTORE_B64" > "$OPREC_KEYSTORE"
           gradle :app:assembleRelease --no-daemon
           rm "$OPREC_KEYSTORE"
+          cp app/build/outputs/apk/release/app-release.apk "dist/op-rec-$GITHUB_REF_NAME-android.apk"
 
       - name: Linux packages
         run: gradle :desktop:createDistributable :desktop:packageDeb --no-daemon
 
       - name: Collect
         run: |
-          mkdir dist
-          cp app/build/outputs/apk/release/app-release.apk "dist/op-rec-$GITHUB_REF_NAME-android.apk"
           cp desktop/build/compose/binaries/main/deb/*.deb "dist/op-rec-$GITHUB_REF_NAME-linux-amd64.deb"
           tar -C desktop/build/compose/binaries/main/app -czf "dist/op-rec-$GITHUB_REF_NAME-linux-x86_64.tar.gz" op-rec
           (cd dist && sha256sum op-rec-* > SHA256SUMS)
