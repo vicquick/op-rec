@@ -1,0 +1,119 @@
+name: tests
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - run: sudo apt-get update -q && sudo apt-get install -qy ffmpeg shellcheck
+      - name: Check scripts
+        run: shellcheck install.sh packaging/*.sh
+      - name: Tests
+        run: gradle :desktop:test --no-daemon
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: test-report
+          path: desktop/build/reports/tests
+      - name: Build packages
+        run: |
+          gradle :desktop:createDistributable :desktop:packageDeb --no-daemon
+          mkdir dist
+          packaging/finish-deb.sh desktop/build/compose/binaries/main/deb/*.deb dist/op-rec-linux-amd64.deb
+          tar -C desktop/build/compose/binaries/main/app -czf dist/op-rec-linux-x86_64.tar.gz op-rec
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist
+          if-no-files-found: error
+
+  # A fresh system for each: does it install, and does the window open?
+  install:
+    needs: linux
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: 'ubuntu:22.04', from: deb }
+          - { image: 'ubuntu:24.04', from: deb }
+          - { image: 'debian:13', from: deb }
+          - { image: 'fedora:latest', from: script }
+          - { image: 'archlinux:latest', from: script }
+    name: install on ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+          path: dist
+      - name: Install and start
+        run: |
+          cat > run.sh <<'EOF'
+          set -eu
+          case "$1" in
+            deb)
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update -q >/dev/null
+              apt-get install -qy /w/dist/op-rec-linux-amd64.deb xvfb xauth xdotool >/dev/null
+              command -v arecord ffmpeg
+              /w/packaging/smoke-test.sh /opt/op-rec/bin/op-rec ;;
+            script)
+              if command -v dnf >/dev/null; then
+                dnf install -qy tar gzip findutils xorg-x11-server-Xvfb xorg-x11-xauth xdotool libX11 libXext libXi libXrender libXtst mesa-libGL fontconfig freetype alsa-lib >/dev/null
+              else
+                pacman -Syu --noconfirm xorg-server-xvfb xorg-xauth xdotool libxext libxi libxrender libxtst libgl fontconfig ttf-dejavu alsa-lib >/dev/null
+              fi
+              mkdir /tmp/files
+              cp /w/dist/op-rec-linux-x86_64.tar.gz /tmp/files/op-rec-test-linux-x86_64.tar.gz
+              (cd /tmp/files && sha256sum op-rec-* > SHA256SUMS)
+              OPREC_FILES=/tmp/files sh /w/install.sh
+              OPREC_FILES=/tmp/files sh /w/install.sh
+              /w/packaging/smoke-test.sh "$(readlink -f ~/.local/bin/op-rec)"
+              sh /w/install.sh --uninstall
+              test ! -e ~/.local/share/op-rec
+              test ! -e ~/.local/bin/op-rec ;;
+          esac
+          EOF
+          docker run --rm -v "$PWD:/w:ro" ${{ matrix.image }} bash /w/run.sh ${{ matrix.from }}
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      # The runner image already has the Android command-line tools.
+      - name: Install SDK packages
+        run: |
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdk" --licenses >/dev/null || true
+          "$sdk" "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - run: gradle :app:assembleDebug --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

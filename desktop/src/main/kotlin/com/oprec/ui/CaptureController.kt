@@ -31,9 +31,9 @@ class CaptureController(
     private val settings: AppSettings,
     private val waveDb: WaveDb,
     private val setStore: SetStore,
+    private val backend: AlsaCaptureBackend = AlsaCaptureBackend(),
 ) {
     val engine = MeterEngine()
-    private val backend = AlsaCaptureBackend()
 
     var connected by mutableStateOf(false); private set
     var cardIndex by mutableStateOf<Int?>(null); private set
@@ -49,6 +49,7 @@ class CaptureController(
     /** Shown in Settings → capture → backend. */
     val backendLabel = "ALSA · arecord"
 
+    private var shown = 0L
     private var currentTakeId: String? = null
     private var recStartMs = 0L
 
@@ -71,7 +72,7 @@ class CaptureController(
                 activeSet = d?.let { setStore.matching(it.rawName) }
                 backend.setMonitorGain(activeSet?.gainDb ?: 0f)
                 // arecord ends by itself when its device is unplugged
-                val died = elapsedSec > 1f && backend.mode == AlsaCaptureBackend.Mode.IDLE
+                val died = elapsedSec >= 1f && backend.mode == AlsaCaptureBackend.Mode.IDLE
                 if (recording && (d == null || died)) stopRecord()
                 withContext(Dispatchers.IO) { reconcileMonitor() }
                 delay(1500)
@@ -167,9 +168,12 @@ class CaptureController(
             engine.intro(introEase((1f - (introUntil - now) / 4.8e8f).coerceIn(0f, 1f)))
         } else {
             engine.step(dt, t, Intensity.Calm, connected)
-            if (recording) elapsedSec = (System.currentTimeMillis() - recStartMs) / 1000f
+            // whole seconds, as shown, so the clock redraws once a second
+            if (recording) elapsedSec = ((System.currentTimeMillis() - recStartMs) / 1000).toFloat()
         }
-        tick++
+        // redraw only when a segment or a digit changes
+        val picture = engine.picture()
+        if (picture != shown) { shown = picture; tick++ }
     }
 
     fun close() {

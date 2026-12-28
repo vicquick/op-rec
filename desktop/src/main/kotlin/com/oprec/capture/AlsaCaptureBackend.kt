@@ -8,7 +8,7 @@ import java.io.RandomAccessFile
  * Streams raw S32_LE stereo PCM on stdout, which we peak-meter, optionally monitor
  * through the speakers, and (in RECORD mode) also persist to a WAV file.
  */
-class AlsaCaptureBackend {
+class AlsaCaptureBackend(private val arecord: String = "arecord") {
 
     enum class Mode { IDLE, MONITOR, RECORD }
 
@@ -42,7 +42,7 @@ class AlsaCaptureBackend {
     /** Every capture-capable card from `arecord -l`. */
     fun listDevices(): List<DeviceInfo> {
         val lines = runCatching {
-            ProcessBuilder("arecord", "-l").redirectErrorStream(true).start()
+            ProcessBuilder(arecord, "-l").redirectErrorStream(true).start()
                 .inputStream.bufferedReader().readLines()
         }.getOrDefault(emptyList())
         val re = Regex("^card (\\d+):.*\\[(.*?)],\\s*device (\\d+):")
@@ -113,7 +113,9 @@ class AlsaCaptureBackend {
             recFile = raf
             recPath = wavPath
         }
-        val cmd = listOf("arecord", "-D", "plughw:$card,$dev", "-t", "raw", "-f", "S32_LE", "-r", "$rate", "-c", "2")
+        val cmd = listOf(arecord, "-D", "plughw:$card,$dev", "-t", "raw", "-f", "S32_LE", "-r", "$rate", "-c", "2",
+            // small, regular chunks for the live sound; the large buffer protects recordings
+            "--period-time=20000", "--buffer-time=500000")
         val p = runCatching {
             ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD).start()
         }.getOrNull()
@@ -121,7 +123,7 @@ class AlsaCaptureBackend {
         if (p == null) { mode = Mode.IDLE; return }
         if (monitorOn) sink.start(rate, BITS)
         Thread {
-            val buf = ByteArray(16 * 1024)
+            val buf = ByteArray(8 * 1024)
             try {
                 val ins = p.inputStream
                 while (true) {

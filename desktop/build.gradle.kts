@@ -16,6 +16,15 @@ dependencies {
     implementation(compose.materialIconsExtended)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.8.1")
     implementation("org.xerial:sqlite-jdbc:3.46.1.3")
+    testImplementation(kotlin("test"))
+}
+
+tasks.test {
+    useJUnitPlatform()
+    // settings and takes go to a throwaway home, never to the real one
+    val home = layout.buildDirectory.dir("test-home").get().asFile
+    systemProperty("user.home", home.absolutePath)
+    doFirst { home.deleteRecursively(); home.mkdirs() }
 }
 
 compose.desktop {
@@ -25,7 +34,7 @@ compose.desktop {
             targetFormats(TargetFormat.Deb, TargetFormat.AppImage)
             packageName = "op-rec"
             packageVersion = "0.2.2"
-            description = "OP-Rec — USB-audio recorder + club mastering for the OP-XY"
+            description = "USB audio recorder and mastering app for the OP-XY"
             // jlink's automatic module detection misses java.sql (sqlite-jdbc loads its
             // driver via Class.forName, which jdeps' static analysis doesn't see) — the
             // packaged .deb crashed at startup with NoClassDefFoundError: java/sql/Connection

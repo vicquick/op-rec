@@ -1,10 +1,5 @@
 package com.oprec.ui
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,11 +44,8 @@ fun StatusStrip(cap: CaptureController, pc: PlaybackController, onExpandPlayer: 
 
 @Composable
 private fun RecordingStrip(cap: CaptureController) {
-    val frame = cap.tick // live
     val engine = cap.engine
-    val level = max(engine.levelL, engine.levelR) + 0f * frame
-    val infinite = rememberInfiniteTransition(label = "rec")
-    val dotAlpha by infinite.animateFloat(1f, 0.25f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "dot")
+    val dotAlpha by blink(true, low = 0.25f, periodMs = 800)
 
     Row(
         Modifier.fillMaxWidth().background(Tok.bg1).border(1.dp, Tok.line, RoundedCornerShape(0.dp))
@@ -66,7 +58,7 @@ private fun RecordingStrip(cap: CaptureController) {
         Spacer(Modifier.width(12.dp))
         Text(fmtTime(cap.elapsedSec), fontFamily = Dseg7, fontSize = 15.sp, color = Tok.inkHi)
         Spacer(Modifier.width(14.dp))
-        CompactMeter(level, Modifier.weight(1f).height(8.dp))
+        CompactMeter({ cap.tick; max(engine.levelL, engine.levelR) }, Modifier.weight(1f).height(8.dp))
         Spacer(Modifier.width(12.dp))
         Box(
             Modifier.size(30.dp).clip(CircleShape).background(Tok.bg2).border(1.dp, Tok.line, CircleShape)
@@ -79,8 +71,9 @@ private fun RecordingStrip(cap: CaptureController) {
 }
 
 @Composable
-private fun CompactMeter(level: Float, modifier: Modifier) {
+private fun CompactMeter(levelNow: () -> Float, modifier: Modifier) {
     Canvas(modifier) {
+        val level = levelNow()
         val r = CornerRadius(size.height / 2f)
         drawRoundRect(Tok.bg3, size = Size(size.width, size.height), cornerRadius = r)
         val w = level.coerceIn(0f, 1f) * size.width

@@ -1,5 +1,10 @@
 package com.oprec.ui
 
+import androidx.compose.runtime.State
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.cos
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -48,6 +53,18 @@ fun fmtTime(sec: Float): String {
 }
 
 /** DSEG uses ASCII '-' for minus. */
+/** Slow blink from 1 down to [low] and back while [active]; 10 steps a second, and none at rest. */
+@Composable
+fun blink(active: Boolean, low: Float, periodMs: Int): State<Float> = produceState(1f, active) {
+    value = 1f
+    val start = System.nanoTime()
+    while (active) {
+        delay(100)
+        val phase = (System.nanoTime() - start) / 1e6 / periodMs * PI
+        value = (low + (1f - low) * (0.5 + 0.5 * cos(phase))).toFloat()
+    }
+}
+
 fun fmtDb(v: Float, connected: Boolean): String {
     if (!connected) return "--.-"
     if (v <= -48f) return "-48.0"

@@ -11,6 +11,9 @@ on-device mastering via ffmpeg.
 - Choosing another input with the device chip switches the meters too.
 - The meters drop to zero when an input disappears, instead of freezing.
 - Unplugging during a recording ends the take and keeps it as a valid file.
+- No more clicks in the live sound, and less delay.
+- Far less CPU use: the window is only redrawn when something on it changes.
+- The window fits on small laptop screens.
 - The listening gain of a device set no longer ends up in the recording.
 - Android: no changes besides the version number.
 

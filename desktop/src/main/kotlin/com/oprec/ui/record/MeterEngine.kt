@@ -6,6 +6,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.round
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -123,6 +124,13 @@ class MeterEngine {
         if (db > dbHold) { dbHold = db; dbHoldT = 1.2f }
         else { dbHoldT -= dt; if (dbHoldT <= 0) dbHold += (db - dbHold) * min(1f, dt * 2.2f) }
         publish()
+    }
+
+    /** Everything the meters show, packed into one number: equal means nothing to redraw. */
+    fun picture(): Long {
+        var h = (dbHold * 10).roundToInt().toLong()
+        for (v in floatArrayOf(levelL * seg, levelR * seg, peakL, peakR)) h = h * 128 + v.roundToInt() + 1
+        return h
     }
 
     private fun publish() {

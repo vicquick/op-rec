@@ -1,10 +1,5 @@
 package com.oprec.ui.record
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,6 +18,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import com.oprec.ui.CaptureController
 import com.oprec.ui.AppSettings
 import com.oprec.ui.MicroLabel
+import com.oprec.ui.blink
 import com.oprec.ui.fmtDb
 import com.oprec.ui.fmtTime
 import com.oprec.ui.theme.Dseg14
@@ -47,7 +45,6 @@ import kotlin.math.roundToInt
 @Composable
 fun RecordScreen(cap: CaptureController, settings: AppSettings, modifier: Modifier = Modifier) {
     val haptics = LocalHapticFeedback.current
-    val frame = cap.tick // subscribe → 60fps recompose of the meter
     val engine = cap.engine
 
     Column(
@@ -80,15 +77,15 @@ fun RecordScreen(cap: CaptureController, settings: AppSettings, modifier: Modifi
             ) {
                 MicroLabel("input", tracking = 0.16f)
             }
-            ChannelRow("L", engine.levelL, engine.peakL.roundToInt())
+            ChannelRow("L", { cap.tick; engine.levelL }, { engine.peakL.roundToInt() })
             Spacer(Modifier.height(8.dp))
-            ChannelRow("R", engine.levelR, engine.peakR.roundToInt())
+            ChannelRow("R", { cap.tick; engine.levelR }, { engine.peakR.roundToInt() })
             Spacer(Modifier.height(26.dp))
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 MicroLabel("peak · dbfs", color = Tok.inkLow, tracking = 0.18f)
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text(fmtDb(engine.dbHold + 0f * frame, cap.connected), fontFamily = Dseg14, fontSize = 44.sp, color = Tok.inkHi)
+                    PeakText(cap)
                     Spacer(Modifier.width(9.dp))
                     Text("dB", fontWeight = FontWeight.W600, fontSize = 12.sp, letterSpacing = 0.12.em, color = Tok.inkMid, modifier = Modifier.padding(bottom = 5.dp))
                 }
@@ -116,6 +113,13 @@ fun RecordScreen(cap: CaptureController, settings: AppSettings, modifier: Modifi
             MicroLabel(if (cap.recording) "stop" else "rec", tracking = 0.2f)
         }
     }
+}
+
+/** The dB number on its own, so only it is laid out again when a digit changes. */
+@Composable
+private fun PeakText(cap: CaptureController) {
+    val text by remember { derivedStateOf { cap.tick; fmtDb(cap.engine.dbHold, cap.connected) } }
+    Text(text, fontFamily = Dseg14, fontSize = 44.sp, color = Tok.inkHi)
 }
 
 /** "44,1K" / "48K" from a raw sample rate. */
@@ -185,21 +189,17 @@ private fun DeviceChip(connected: Boolean, label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ChannelRow(label: String, level: Float, peakIdx: Int) {
+private fun ChannelRow(label: String, level: () -> Float, peak: () -> Int) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = Tok.inkMid, fontSize = 11.sp, fontWeight = FontWeight.W600, modifier = Modifier.width(11.dp))
         Spacer(Modifier.width(13.dp))
-        MeterLadder(level, peakIdx, Modifier.weight(1f))
+        MeterLadder(level, peak, Modifier.weight(1f))
     }
 }
 
 @Composable
 private fun RecordButton(recording: Boolean, connected: Boolean, onClick: () -> Unit) {
-    val infinite = rememberInfiniteTransition(label = "recpulse")
-    val pulse by infinite.animateFloat(
-        initialValue = 1f, targetValue = 0.30f,
-        animationSpec = infiniteRepeatable(tween(1000), RepeatMode.Reverse), label = "pulse",
-    )
+    val pulse by blink(recording, low = 0.30f, periodMs = 1000)
     Box(
         Modifier.size(112.dp).alpha(if (connected) 1f else 0.45f).clip(CircleShape).background(Tok.bg2)
             .clickable(enabled = connected, onClick = onClick),

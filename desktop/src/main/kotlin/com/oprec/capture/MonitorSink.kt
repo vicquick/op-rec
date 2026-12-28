@@ -20,9 +20,11 @@ class MonitorSink {
         val fmt = AudioFormat(rate.toFloat(), bits, 2, true, false)
         val info = DataLine.Info(SourceDataLine::class.java, fmt)
         val l = runCatching { AudioSystem.getLine(info) as SourceDataLine }.getOrNull() ?: return
-        runCatching { l.open(fmt, (rate * (bits / 8) * 2 * 150) / 1000) }
+        runCatching { l.open(fmt, bytes(200)) }
         line = l
     }
+
+    private fun bytes(ms: Int): Int = rate * ms / 1000 * (bits / 8) * 2
 
     fun start(rate: Int, bits: Int) {
         if (line == null || this.rate != rate || this.bits != bits) build(rate, bits)
@@ -33,7 +35,13 @@ class MonitorSink {
     fun write(buf: ByteArray, len: Int) {
         val l = line ?: return
         if (gainDb != 0f) applyGain(buf, len)
-        runCatching { l.write(buf, 0, len) }
+        runCatching {
+            // Empty means just started or ran dry: put some silence in front, so that a
+            // chunk arriving a little late does not leave a gap, which is heard as a click.
+            if (l.available() >= l.bufferSize - bytes(2)) l.write(ByteArray(bytes(60)), 0, bytes(60))
+            // Never wait for the speakers: this thread also writes the recording.
+            if (l.available() >= len) l.write(buf, 0, len)
+        }
     }
 
     /**

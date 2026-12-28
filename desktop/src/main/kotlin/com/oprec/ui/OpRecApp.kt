@@ -27,11 +27,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import com.oprec.capture.TakeFile
 import com.oprec.capture.WaveDb
 import com.oprec.ui.master.MasterScreen
 import kotlin.math.min
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -109,14 +109,15 @@ fun OpRecApp() {
 @Composable
 private fun CaptureLoop(cap: CaptureController) {
     LaunchedEffect(Unit) {
-        var last = withFrameNanos { it }
+        // A timer, not withFrameNanos: asking for frames redraws the window 60 times a second
+        // even when nothing on it changes.
+        var last = System.nanoTime()
         val introUntil = last + 480_000_000L
         while (true) {
-            withFrameNanos { now ->
-                val dt = min(0.05f, (now - last) / 1e9f)
-                last = now
-                cap.step(dt, now / 1e9f, now, introUntil)
-            }
+            val now = System.nanoTime()
+            cap.step(min(0.05f, (now - last) / 1e9f), now / 1e9f, now, introUntil)
+            last = now
+            delay(if (now < introUntil) 16 else 33)
         }
     }
 }

@@ -33,15 +33,17 @@ private fun zoneBright(i: Int): Color = when {
  */
 @Composable
 fun MeterLadder(
-    level: Float,
-    peakIdx: Int,
+    level: () -> Float,
+    peak: () -> Int,
     modifier: Modifier = Modifier,
 ) {
     Canvas(modifier.fillMaxWidth().height(22.dp)) {
         val gapPx = 3.dp.toPx()
         val radius = CornerRadius(1.dp.toPx())
         val segW = (size.width - gapPx * (SEG - 1)) / SEG
-        val lit = (level * SEG).roundToInt()
+        // read here, so a new level repaints this meter and nothing else
+        val peakIdx = peak()
+        val lit = (level() * SEG).roundToInt()
         for (i in 0 until SEG) {
             val x = i * (segW + gapPx)
             val c = if (i < lit) zoneBase(i) else Tok.off

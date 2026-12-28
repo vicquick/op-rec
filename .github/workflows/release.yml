@@ -1,6 +1,6 @@
 name: release
 
-# Push a tag such as v0.2.1 to build the apps and draft a release.
+# Push a tag such as v0.2.2 to test and build the apps and draft a release.
 # The APK is only included when the signing secrets are set.
 on:
   push:
@@ -10,7 +10,12 @@ permissions:
   contents: write
 
 jobs:
+  # nothing is released unless every test passes
+  tests:
+    uses: ./.github/workflows/ci.yml
+
   build:
+    needs: tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -48,7 +53,7 @@ jobs:
 
       - name: Collect
         run: |
-          cp desktop/build/compose/binaries/main/deb/*.deb "dist/op-rec-$GITHUB_REF_NAME-linux-amd64.deb"
+          packaging/finish-deb.sh desktop/build/compose/binaries/main/deb/*.deb "dist/op-rec-$GITHUB_REF_NAME-linux-amd64.deb"
           tar -C desktop/build/compose/binaries/main/app -czf "dist/op-rec-$GITHUB_REF_NAME-linux-x86_64.tar.gz" op-rec
           (cd dist && sha256sum op-rec-* > SHA256SUMS)
 

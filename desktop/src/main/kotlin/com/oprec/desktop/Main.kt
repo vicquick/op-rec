@@ -36,5 +36,9 @@ fun main() = application {
 private fun initialWindowState() = WindowState(
     position = WindowPosition(alignment = androidx.compose.ui.Alignment.Center),
     width = 400.dp,
-    height = 800.dp,
+    height = minOf(800, usableHeight() - 48).dp,
 )
+
+/** Screen height without panels, so the record button stays visible on small laptops. */
+private fun usableHeight(): Int =
+    java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds.height
