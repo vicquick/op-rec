@@ -1,53 +1,61 @@
-# OP-Rec — build & architecture
+# How OP-Rec is built
 
-## Toolchain (pinned, CI-verified)
-| Piece | Version |
-|------|---------|
-| Gradle | 8.10.2 (CI provides via `gradle/actions/setup-gradle`) |
-| Android Gradle Plugin | 8.6.1 |
-| Kotlin | 2.0.21 (+ `org.jetbrains.kotlin.plugin.compose`) |
-| Compose BOM | 2024.09.03 |
-| JDK | 17 (temurin) |
-| compileSdk / targetSdk | 35 · minSdk 31 |
+## Tools
 
-No Gradle wrapper jar is committed. CI installs Gradle via the
-setup-gradle action and runs `gradle :app:assembleDebug`. To build locally with Android
-Studio, let it generate the wrapper, or run with a system Gradle 8.10+.
+JDK 17, Gradle 8.10.2, Kotlin 2.0.21, Compose. Android also needs SDK platform 35 and
+build-tools 35. There is no Gradle wrapper in the repository, so install Gradle yourself, for
+example with [mise](https://mise.jdx.dev):
 
-## Module layout (`app/`)
-```
-com.oprec
-├── MainActivity.kt              edge-to-edge, OpRecTheme { OpRecApp() }
-├── ui/
-│   ├── OpRecApp.kt              screen state + bottom nav (rec/takes/set)
-│   ├── Ui.kt                    MicroLabel, fmtTime/fmtDb/uNum helpers
-│   ├── theme/                   Color(Tok) · Type(Grotesk/Dseg14/Dseg7) · Theme
-│   ├── record/
-│   │   ├── RecordScreen.kt      hero: 60fps frame loop, chip, meter, dB, record btn
-│   │   ├── LevelMeter.kt        MeterLadder Canvas (40 seg, zones, peak-hold)
-│   │   └── MeterEngine.kt       signal sim → level/peak/clip/dB (swap for real PCM)
-│   ├── library/LibraryScreen.kt take register + seeded WaveSprite
-│   └── settings/SettingsScreen.kt
-└── model/Take.kt                data + sampleTakes
-res/font/                        hankengrotesk.ttf (variable) · dseg14/7_classic.ttf
+```sh
+mise exec java@temurin-17 gradle@8.10.2 -- gradle :desktop:run
 ```
 
-## The seam for real capture (Path A)
-`MeterEngine` is the single surface the meter reads (`levelL/R`, `peakL/R`, `clipped`,
-`dbHold`). Slice 1 synthesises a signal. To go live:
-1. Add a `CaptureBackend` interface; implement `RootTinycapBackend` using **libsu**
-   (`com.github.topjohnwu.libsu:core`) to run the bundled `tinycap` against
-   `/dev/snd/pcmC<N>D0c` (card index parsed from `/proc/asound/cards`).
-2. Read S32_LE frames (in-process via JNI tinyalsa, or tail the capture), compute
-   per-channel peak/RMS, push into `MeterEngine` instead of `signal()`.
-3. Foreground service for the recording session; write `00_raw.wav` to the project folder.
+`scripts/setup-android-build.sh` sets up the Android SDK, `scripts/build-install.sh` puts a debug
+build on a connected phone.
 
-## The seam for mastering
-Bundle a static **ffmpeg arm64** in `assets/` (ffmpeg-kit is archived). Run the chain
-per docs/PLAN.md §3 (2-pass loudnorm → `volume`+`alimiter` → mp3/flac), saving every
-intermediate + `manifest.json`. The Master screen (chain modules, sliders, drive knob,
-render sweep) is fully designed in `mockups/Record.dc.html` — port it next.
+## Two apps, one design
 
-## CI
-`.github/workflows/android.yml` → builds `app-debug.apk`, uploads as artifact `op-rec-debug`
-on every push to master (docs/mockups path-ignored). Download from the run's Artifacts.
+`app/` is the Android app and `desktop/` the Linux app. They share the design and most of the
+structure, but not the code: a fix in one usually has to be made in the other as well.
+
+| Part | Linux | Android |
+|---|---|---|
+| Recording | `arecord` | bundled `tinycap`, run as root |
+| Live sound | JavaSound | AudioTrack |
+| Mastering | `ffmpeg` from the system | ffmpeg copied from Termux |
+
+| File | Job |
+|---|---|
+| `capture/AlsaCaptureBackend.kt` | finds devices, reads the audio, writes the WAV (Linux) |
+| `capture/RootTinycapBackend.kt` | the same on Android |
+| `capture/MasterEngine.kt` | measures loudness and renders masters |
+| `ui/CaptureController.kt` | picks the device, starts and stops recording |
+| `ui/record/MeterEngine.kt` | turns levels into what the bars show |
+
+The look is described in [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md).
+
+Two rules in the Linux app are easy to break:
+
+- The audio thread writes the recording before anything else, and never waits for the speakers.
+- The window is only redrawn when something on it changes. Read levels inside the drawing code of
+  the part that shows them, not in the screen around it.
+
+## Tests
+
+`gradle :desktop:test` runs the real code against a stand-in for `arecord` and the real `ffmpeg`:
+plugging in and unplugging the OP-XY, mastering to the chosen loudness, and repairing WAV files.
+
+On every push and pull request, GitHub runs these tests, builds both apps, installs the Linux
+packages on clean Ubuntu, Debian, Fedora and Arch systems, and checks that the window opens.
+Recording on Android has no automatic test, because it needs a rooted phone.
+
+## Release
+
+1. Set the version in `app/build.gradle.kts` (also raise `versionCode`), `desktop/build.gradle.kts`
+   and both `SettingsScreen.kt`.
+2. Update `CHANGELOG.md` and `docs/RELEASE_NOTES.md`.
+3. Push a tag such as `v0.2.2`. When all tests pass, GitHub builds the files and drafts a release.
+4. Try the files, then publish the draft.
+
+The APK is signed with a key stored in the repository secrets `OPREC_KEYSTORE_B64` and
+`OPREC_KEYSTORE_PASSWORD`. Without them, for example in a fork, the release has no APK.

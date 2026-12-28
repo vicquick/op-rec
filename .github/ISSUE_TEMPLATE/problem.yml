@@ -1,0 +1,29 @@
+name: Something does not work
+description: Report a problem with OP-Rec
+body:
+  - type: markdown
+    attributes:
+      value: Please look at [If something does not work](https://github.com/vicquick/op-rec#if-something-does-not-work) first.
+  - type: textarea
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead? Screenshots help.
+    validations: { required: true }
+  - type: input
+    attributes:
+      label: OP-Rec version
+      description: At the bottom of the settings page
+    validations: { required: true }
+  - type: input
+    attributes:
+      label: System
+      placeholder: Ubuntu 24.04, or OnePlus 8 Pro with LineageOS and KernelSU
+    validations: { required: true }
+  - type: input
+    attributes:
+      label: Audio device
+      placeholder: OP-XY, OS 1.2
+  - type: textarea
+    attributes:
+      label: Output of "arecord -l" (Linux)
+      render: text

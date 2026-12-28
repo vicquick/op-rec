@@ -57,6 +57,12 @@ class WaveDb {
         null
     }
 
+    /** The waveform of a raw take, made from the file when it is not known yet, as for copied takes. */
+    fun rawEnvelope(id: String, size: Long, raw: File): FloatArray? {
+        val key = rawKey(id, size)
+        return get(key) ?: WavUtil.envelope(raw).takeIf { it.any { v -> v > 0f } }?.also { put(key, it) }
+    }
+
     fun getMasterEnv(id: String): FloatArray? = try {
         conn.prepareStatement("SELECT env FROM waves WHERE id LIKE ? ORDER BY LENGTH(id) DESC, id DESC LIMIT 1").use { ps ->
             ps.setString(1, "${id}__m%")

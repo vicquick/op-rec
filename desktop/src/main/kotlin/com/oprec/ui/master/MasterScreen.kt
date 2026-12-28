@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -109,7 +110,9 @@ fun MasterScreen(
     var editVer by remember { mutableStateOf<MasterEngine.MasterVersion?>(null) }
     val rendered = versions.isNotEmpty()
     val stem = remember(take.id, take.name) { MasterEngine.slug(take.name, take.id) }
-    val env = remember(take.id, take.sizeBytes) { waveDb.get(WaveDb.rawKey(take.id, take.sizeBytes)) }
+    val env by produceState<FloatArray?>(null, take.id, take.sizeBytes) {
+        value = withContext(Dispatchers.IO) { waveDb.rawEnvelope(take.id, take.sizeBytes, File(settings.path, "${take.id}/00_raw.wav")) }
+    }
     val presetStore = remember { PresetStore() }
     var savingPreset by remember { mutableStateOf(false) }
     var editPreset by remember { mutableStateOf<Preset?>(null) }

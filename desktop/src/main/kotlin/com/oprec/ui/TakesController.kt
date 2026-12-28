@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import com.oprec.capture.TakesCache
 import com.oprec.capture.TakesRepo
 import com.oprec.capture.WaveDb
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -53,7 +54,7 @@ class TakesController(
                 val m = withContext(Dispatchers.IO) {
                     snap.mapNotNull { t ->
                         val e = (if (t.mastered) waveDb.getMasterEnv(t.id) else null)
-                            ?: waveDb.get(WaveDb.rawKey(t.id, t.sizeBytes))
+                            ?: waveDb.rawEnvelope(t.id, t.sizeBytes, File(settings.path, "${t.id}/00_raw.wav"))
                         e?.let { t.id to it }
                     }.toMap()
                 }

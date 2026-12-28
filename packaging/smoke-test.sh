@@ -2,6 +2,7 @@
 # Starts an installed OP-Rec on a virtual screen and checks that its window opens and stays open.
 # usage: smoke-test.sh <path to op-rec>    needs xvfb-run and xdotool
 set -euo pipefail
+# shellcheck disable=SC2016  # the inner shell expands these
 export HOME; HOME=$(mktemp -d)
 export SKIKO_RENDER_API=SOFTWARE
 xvfb-run -a -s '-screen 0 1280x720x24' bash -c '
