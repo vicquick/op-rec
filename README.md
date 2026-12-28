@@ -143,6 +143,7 @@ and it can be built in.
 | Problem | Try this |
 |---|---|
 | "no device", or the OP-XY is not listed | Turn it off, plug it in, turn it on. If it was on while you plugged it in, it does not appear as an audio device. Use a cable that carries data. |
+| Android: "no root access" | Allow OP-Rec in your root app, for example KernelSU or Magisk, then press **try again**. After reinstalling OP-Rec you have to allow it again. |
 | The bars move but there is no sound | Press the speaker button at the top right, and check your computer's volume. |
 | Howling or echo | With no OP-XY connected, OP-Rec listens to the computer's microphone. Turn the speaker button off. |
 | Analysis or mastering fails | Install `ffmpeg`. On Android, do step 3 above. |

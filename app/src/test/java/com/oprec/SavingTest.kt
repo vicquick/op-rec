@@ -12,6 +12,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -21,7 +22,7 @@ class SavingTest {
     private val ms = java.time.LocalDateTime.of(2026, 12, 28, 17, 42).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
 
     @BeforeTest
-    fun ordinaryShell() { Root.shell = listOf("bash", "-c"); Root.setup = ""; Root.tmp = root.path.substringBeforeLast("/") }
+    fun ordinaryShell() { Root.shell = listOf("bash", "-c"); Root.setup = ""; Root.isRoot = "true"; Root.tmp = root.path.substringBeforeLast("/") }
 
     @AfterTest
     fun cleanUp() { root.deleteRecursively() }
@@ -179,5 +180,53 @@ class SavingTest {
         assertEquals(names.toSet(), TakesRepo.list(root.path).map { it.name }.toSet())
         assertTrue(TakesRepo.list(root.path).all { it.mastered && it.durSec == 1 })
         assertFalse(File("pwned").exists())
+    }
+
+    @Test
+    fun `without root nothing is changed, and it works again once root is allowed`() {
+        record()
+        val old = only()
+        record(ms + 1000)
+        val t = TakesRepo.rename(TakesRepo.list(root.path).maxBy { it.ms }, "night bus")
+        TakesRepo.delete(t)
+        val gone = TakesRepo.deleted(root.path).single()
+        fun all() = root.walkTopDown().filter { it.isFile }.associate { it.path to it.readBytes().contentHashCode() }
+        val before = all()
+
+        // denied: su ends with an error; missing: there is no su at all; not root: it runs as someone else
+        for (shell in listOf(listOf("false"), listOf("/no/such/su", "-c"), listOf("bash", "-c"))) {
+            Root.shell = shell
+            Root.isRoot = "[ \"\$(id -u)\" = nobody ]"
+            assertFalse(Root.check())
+            assertFailsWith<IllegalStateException> { TakesRepo.tidy(old, flac = true) }
+            if (shell.first() == "bash") continue
+            assertEquals(emptyList(), TakesRepo.list(root.path))
+            assertEquals(old, TakesRepo.rename(old, "other"))
+            assertEquals(old, TakesRepo.compress(old))
+            assertFalse(TakesRepo.delete(old))
+            assertFalse(TakesRepo.restore(root.path, gone))
+            assertFalse(TakeInfo.update(old.dir) { it.put("name", "x") })
+            TakesRepo.emptyOldTrash(root.path, ms / 1000 + 999 * 86400L)
+        }
+        assertEquals(before, all())
+
+        ordinaryShell()
+        assertTrue(Root.check())
+        assertEquals("2026-12-28 take 17.42", File(TakesRepo.tidy(old, flac = true).dir).name)
+    }
+
+    @Test
+    fun `a take_json that cannot be read is not replaced`() {
+        record()
+        val t = TakesRepo.rename(only(), "night bus")
+        val f = File(t.dir, "take.json")
+        val before = f.readText()
+        // root fails for the first command only, as su sometimes does
+        val flag = File(root, "failed-once")
+        Root.setup = "if [ ! -e '${flag.path}' ]; then touch '${flag.path}'; exit 1; fi; "
+        assertFalse(TakeInfo.update(t.dir) { it.put("default", 2) })
+        assertEquals(before, f.readText())
+        assertTrue(TakeInfo.update(t.dir) { it.put("default", 2) })
+        assertEquals("night bus", TakeInfo.read(t.dir)!!.getString("name"))
     }
 }

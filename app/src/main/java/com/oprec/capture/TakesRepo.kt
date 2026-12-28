@@ -124,7 +124,7 @@ object TakesRepo {
         }
         val manifest = Root.read("$dir/manifest.json")
         val version = MasterEngine.readDefaultVersion(dir)
-        TakeInfo.update(dir) { info ->
+        val saved = TakeInfo.update(dir) { info ->
             importOld(info, manifest)
             if (version != null && version > 0) info.put("default", version)
             info.put("id", take.id).put("ms", take.ms).put("name", name.trim())
@@ -133,6 +133,7 @@ object TakesRepo {
             if (device != null) info.put("device", device)
             TakeInfo.masters(info).forEach { m -> renamed[m.optString("file")]?.let { m.put("file", it) } }
         }
+        check(saved) { "cannot write ${TakeInfo.FILE}" }
         // the old files only go once the new one is really there
         if (TakeInfo.read(dir)?.has("name") == true) {
             Root.sh("rm -f ${q("$dir/name.txt")} ${q("$dir/manifest.json")} ${q("$dir/master_default.txt")}")
@@ -173,13 +174,14 @@ object TakesRepo {
 
     /** Brings one old take to the current layout. Its sound, masters, name and date stay the same. */
     fun tidy(take: TakeFile, flac: Boolean): TakeFile {
+        check(Root.check()) { "no root access" }
         val t = rename(take, take.name)
         return if (flac) compress(t) else t
     }
 
     /**
-     * Turns the original from WAV into FLAC, about half the size. The WAV is only removed when the
-     * FLAC decodes to exactly the same samples; a true 32-bit recording does not and stays a WAV.
+     * Turns the original from WAV into FLAC, which is smaller. The WAV is only removed when the
+     * FLAC decodes to exactly the same samples, otherwise it stays a WAV.
      * Without ffmpeg nothing happens.
      */
     fun compress(take: TakeFile): TakeFile {

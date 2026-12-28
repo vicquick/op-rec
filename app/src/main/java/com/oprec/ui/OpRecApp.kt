@@ -55,9 +55,11 @@ fun OpRecApp() {
     val waveDb = remember { WaveDb(context) }
     val pc = remember { PlaybackController(context, scope, waveDb) }
     val setStore = remember { SetStore(context) }
-    val cap = remember { CaptureController(context, scope, settings, waveDb, setStore) }
+    val root = remember { RootAccess() }
+    val cap = remember { CaptureController(context, scope, settings, waveDb, setStore, root) }
     val ac = remember { AnalysisController(scope, settings, waveDb) }
-    val tc = remember { TakesController(context, scope, settings, waveDb) }
+    val tc = remember { TakesController(context, scope, settings, waveDb, root) }
+    val retryRoot = { cap.rescan(); tc.refresh() }
     DisposableEffect(Unit) { onDispose { pc.close(); cap.close(); ac.close() } }
     // keep the takes list hot for the whole app lifetime; refresh on record/keep + path change
     LaunchedEffect(cap.takesVersion, settings.path) { tc.refresh() }
@@ -78,8 +80,8 @@ fun OpRecApp() {
                     // when a device set is active, its LUFS is the master's default target
                     MasterScreen(mt, settings, pc, waveDb, defaultLufs = cap.activeSet?.lufs ?: settings.targetLufs, onBack = { masterTake = null })
                 } else when (screen) {
-                    Screen.Record -> RecordScreen(cap, settings)
-                    Screen.Library -> LibraryScreen(settings, pc, waveDb, cap, ac, tc, onOpen = { masterTake = it })
+                    Screen.Record -> RecordScreen(cap, settings, root, retryRoot)
+                    Screen.Library -> LibraryScreen(settings, pc, waveDb, cap, ac, tc, root, retryRoot, onOpen = { masterTake = it })
                     Screen.Settings -> SettingsScreen(settings, setStore, cap, tc)
                 }
             }

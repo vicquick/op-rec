@@ -4,6 +4,7 @@
 - Originals are stored as FLAC. That sounds exactly the same as WAV and is smaller. OP-Rec checks this for every take before it replaces the WAV, and you can turn it off in the settings.
 - The settings of every master are saved with the take.
 - Deleted takes go to the trash on Linux. On Android they stay under "recently deleted" for 30 days.
+- On Android, OP-Rec now tells you when root access is missing.
 - Takes from older versions keep working. "Tidy old takes" in the settings gives them the new names. After that, OP-Rec versions before 0.3 cannot open them.
 
 ## Which file?

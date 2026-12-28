@@ -28,6 +28,7 @@ class TakesController(
     private val scope: CoroutineScope,
     private val settings: AppSettings,
     private val waveDb: WaveDb,
+    private val root: RootAccess,
 ) {
     private val cache = TakesCache(context)
 
@@ -48,6 +49,11 @@ class TakesController(
         tidying = "looking"
         tidyResult = null
         scope.launch {
+            if (!root.check()) {
+                tidying = null
+                tidyResult = "no root access"
+                return@launch
+            }
             val old = withContext(Dispatchers.IO) { TakesRepo.old(TakesRepo.list(settings.path)) }
             var failed = 0
             old.forEachIndexed { i, t ->
@@ -69,6 +75,8 @@ class TakesController(
 
     fun refresh() {
         scope.launch {
+            // the list on screen stays as it was, an empty answer without root means nothing
+            if (!root.check()) { loaded = true; return@launch }
             val result = withContext(Dispatchers.IO) {
                 var r = runCatching { TakesRepo.list(settings.path) }.getOrDefault(emptyList())
                 var tries = 0

@@ -13,11 +13,16 @@ object TakeInfo {
     fun read(dir: String): JSONObject? =
         runCatching { JSONObject(Root.read("$dir/$FILE")!!) }.getOrNull()
 
+    /** False when nothing was written. */
     @Synchronized
-    fun update(dir: String, change: (JSONObject) -> Unit) {
-        val info = read(dir) ?: JSONObject().put("app", "OP-Rec").put("id", dir.substringAfterLast('/'))
+    fun update(dir: String, change: (JSONObject) -> Unit): Boolean {
+        val text = Root.read("$dir/$FILE")
+        // unreadable is not the same as missing: starting over would lose the settings of all masters
+        if (text == null && !Root.ok("[ -d ${Root.q(dir)} ] && [ ! -s ${Root.q("$dir/$FILE")} ]")) return false
+        val info = text?.let { runCatching { JSONObject(it) }.getOrNull() }
+            ?: JSONObject().put("app", "OP-Rec").put("id", dir.substringAfterLast('/'))
         change(info)
-        Root.write("$dir/$FILE", info.toString(2) + "\n")
+        return Root.write("$dir/$FILE", info.toString(2) + "\n")
     }
 
     fun masters(info: JSONObject): List<JSONObject> {

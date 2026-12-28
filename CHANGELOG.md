@@ -12,6 +12,8 @@ on-device mastering via ffmpeg.
   that use all 32 bits (needs ffmpeg 6). It can be turned off in the settings.
 - Deleted takes go to the trash on Linux, and to "recently deleted" for 30 days on Android.
 - "Tidy old takes" in the settings moves older takes to the new layout.
+- Android: without root access, OP-Rec now says so and lets you try again. Before, it showed
+  "no takes yet".
 - Android: names with apostrophes and other special characters work.
 
 ## 0.2.2 — live input switching on Linux  (versionCode 4)

@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.sp
 import com.oprec.ui.CaptureController
 import com.oprec.ui.AppSettings
 import com.oprec.ui.MicroLabel
+import com.oprec.ui.NoRootNotice
+import com.oprec.ui.RootAccess
 import com.oprec.ui.fmtDb
 import com.oprec.ui.fmtTime
 import com.oprec.ui.theme.Dseg14
@@ -45,7 +47,7 @@ import com.oprec.ui.theme.Tok
 import kotlin.math.roundToInt
 
 @Composable
-fun RecordScreen(cap: CaptureController, settings: AppSettings, modifier: Modifier = Modifier) {
+fun RecordScreen(cap: CaptureController, settings: AppSettings, root: RootAccess, onRetryRoot: () -> Unit, modifier: Modifier = Modifier) {
     val haptics = LocalHapticFeedback.current
     val frame = cap.tick // subscribe → 60fps recompose of the meter
     val engine = cap.engine
@@ -60,7 +62,7 @@ fun RecordScreen(cap: CaptureController, settings: AppSettings, modifier: Modifi
                 // the active set names the device (may carry '\n' for a 2-line name); the
                 // vendor-stripped device name is the fallback when no set matches
                 val name = cap.activeSet?.name ?: d?.name
-                val label = if (d != null) "$name · S${d.bits} · ${rateLabel(d.rate)}" else "no device"
+                val label = if (d != null) "$name · S${d.bits} · ${rateLabel(d.rate)}" else if (root.missing) "no root access" else "no device"
                 DeviceChip(cap.connected, label) { cap.rescan() }
             }
             MonitorButton(
@@ -73,7 +75,7 @@ fun RecordScreen(cap: CaptureController, settings: AppSettings, modifier: Modifi
             )
         }
 
-        Column {
+        if (root.missing) NoRootNotice(root.checking, onRetryRoot) else Column {
             Row(
                 Modifier.fillMaxWidth().padding(bottom = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -180,7 +182,7 @@ private fun DeviceChip(connected: Boolean, label: String, onClick: () -> Unit) {
     ) {
         Box(Modifier.size(6.dp).clip(CircleShape).background(if (connected) Tok.accent else Tok.inkLow))
         Spacer(Modifier.width(10.dp))
-        MicroLabel(if (connected) label else "no device", color = if (connected) Tok.inkHi else Tok.inkMid, tracking = 0.13f)
+        MicroLabel(label, color = if (connected) Tok.inkHi else Tok.inkMid, tracking = 0.13f)
     }
 }
 

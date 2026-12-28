@@ -48,8 +48,6 @@ class RootTinycapBackend(private val context: Context) {
         emptyList()
     }
 
-    fun hasRoot(): Boolean = su("id").any { it.contains("uid=0") }
-
     /**
      * A connected USB-audio capture device + its native format. [rawName] is the ALSA
      * device name that device SETS match against; [name] is a vendor-stripped fallback

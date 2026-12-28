@@ -60,7 +60,9 @@ import com.oprec.ui.PickDialog
 import com.oprec.ui.AccentBar
 import com.oprec.ui.AnalysingDots
 import com.oprec.ui.PercentReadout
+import com.oprec.ui.NoRootNotice
 import com.oprec.ui.PlaybackController
+import com.oprec.ui.RootAccess
 import com.oprec.ui.TakesController
 import com.oprec.ui.theme.Dseg7
 import com.oprec.ui.theme.Grotesk
@@ -87,6 +89,8 @@ fun LibraryScreen(
     cap: CaptureController,
     ac: AnalysisController,
     tc: TakesController,
+    root: RootAccess,
+    onRetryRoot: () -> Unit,
     onOpen: (TakeFile) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -126,11 +130,11 @@ fun LibraryScreen(
                 Column {
                     Text("takes", color = Tok.inkHi, fontFamily = Grotesk, fontWeight = FontWeight.W600, fontSize = 22.sp)
                     Spacer(Modifier.height(8.dp))
-                    MicroLabel("${takes.size} takes · ${"%.1f".format(totalMb)} MB", tracking = 0.13f)
+                    MicroLabel(if (root.missing) "no root access" else "${takes.size} takes · ${"%.1f".format(totalMb)} MB", tracking = 0.13f)
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     MicroLabel("$sort ▾", color = Tok.inkLow, tracking = 0.1f, modifier = Modifier.clickable { sortDialog = true }.padding(6.dp))
-                    if (takes.isNotEmpty()) {
+                    if (takes.isNotEmpty() && !root.missing) {
                         Spacer(Modifier.height(2.dp))
                         if (ac.running) {
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(6.dp)) {
@@ -151,7 +155,11 @@ fun LibraryScreen(
         AnalysisProgress(ac, onReanalyse = { ac.analyseAll(takes, force = true) })
         Box(Modifier.fillMaxWidth().height(1.dp).background(Tok.line))
 
-        if (sorted.isEmpty()) {
+        if (root.missing) {
+            Box(Modifier.fillMaxSize().padding(horizontal = 22.dp), contentAlignment = Alignment.Center) {
+                NoRootNotice(root.checking, onRetryRoot)
+            }
+        } else if (sorted.isEmpty()) {
             // only claim 'no takes' after a real scan finished — never during the initial load
             if (loaded) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -243,7 +251,11 @@ fun LibraryScreen(
             title = "rename take", initial = t.name,
             onConfirm = { newName ->
                 renaming = null
-                scope.launch { withContext(Dispatchers.IO) { runCatching { TakesRepo.rename(t, newName) } }; tc.refresh() }
+                scope.launch {
+                    val ok = withContext(Dispatchers.IO) { runCatching { TakesRepo.rename(t, newName).name == newName.trim() }.getOrDefault(false) }
+                    if (!ok && !root.missing) filesMsg = "could not rename the take, nothing is lost"
+                    tc.refresh()
+                }
             },
             onDismiss = { renaming = null },
         )

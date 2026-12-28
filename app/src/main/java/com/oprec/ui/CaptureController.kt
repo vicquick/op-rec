@@ -33,6 +33,7 @@ class CaptureController(
     private val settings: AppSettings,
     private val waveDb: WaveDb,
     private val setStore: SetStore,
+    private val root: RootAccess,
 ) {
     val engine = MeterEngine()
     private val backend = RootTinycapBackend(context)
@@ -66,7 +67,11 @@ class CaptureController(
         backend.setMonitor(settings.monitor)
         backend.onLevel = { l, r -> engine.feed(l, r) }
         scope.launch {
+            root.check()
             while (true) {
+                // asking again and again would make some root apps show a message every time
+                if (root.missing) { delay(500); continue }
+                val had = device != null
                 val d = withContext(Dispatchers.IO) { runCatching { backend.detectDevice() }.getOrNull() }
                 device = d
                 connected = d != null
@@ -77,6 +82,7 @@ class CaptureController(
                 // device yanked mid-record → stop cleanly so the partial take gets keep/discard
                 if (recording && d == null) stopRecord()
                 withContext(Dispatchers.IO) { reconcileMonitor() }
+                if (had && d == null) root.check()
                 delay(1500)
             }
         }
@@ -95,6 +101,7 @@ class CaptureController(
 
     fun rescan() {
         scope.launch {
+            if (!root.check()) return@launch
             val d = withContext(Dispatchers.IO) { runCatching { backend.detectDevice() }.getOrNull() }
             device = d; connected = d != null; cardIndex = d?.card; engine.external = d != null
             activeSet = d?.let { setStore.matching(it.rawName) }
@@ -111,6 +118,13 @@ class CaptureController(
         scope.launch(Dispatchers.IO) {
             // capture at the device's native format — bit-perfect, per device
             runCatching { backend.startRecord(d.card, "${settings.path}/$currentTakeId/00_raw.wav", d.rate, d.bits) }
+        }
+        scope.launch {
+            // checked alongside, so the recording does not start later
+            if (!root.check() && recording) {
+                recording = false
+                withContext(Dispatchers.IO) { runCatching { backend.stop() } }
+            }
         }
     }
 

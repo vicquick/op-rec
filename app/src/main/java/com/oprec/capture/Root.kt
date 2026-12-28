@@ -12,6 +12,17 @@ object Root {
     internal var tmp = "/data/local/tmp"
     internal var setup = "export PATH=$FF/bin:/system/bin LD_LIBRARY_PATH=$FF/lib; "
 
+    internal var isRoot = "[ \"\$(id -u)\" = 0 ]"
+
+    /** Whether commands really run as root. Asks more than once, because su can fail for a moment. */
+    fun check(): Boolean {
+        repeat(3) { n ->
+            if (n > 0) Thread.sleep(250)
+            if (ok(isRoot)) return true
+        }
+        return false
+    }
+
     fun q(s: String) = "'" + s.replace("'", "'\\''") + "'"
 
     fun sh(cmd: String): List<String> = try {
