@@ -125,7 +125,9 @@ class PlaybackController(private val context: Context, private val scope: Corout
             withContext(Dispatchers.Main) { variant = v; variantLabel = label }
             val cache = File(context.cacheDir, "preview.wav")
             runCatching {
-                Root.ok("cp ${Root.q(srcPath)} ${Root.q(cache.absolutePath)} && chmod 0644 ${Root.q(cache.absolutePath)}")
+                // originals may be 32-bit FLAC, which Android's own player cannot be relied on to open
+                if (v == "raw") TakesRepo.copyAsWav(srcPath, cache.absolutePath)
+                else Root.ok("cp ${Root.q(srcPath)} ${Root.q(cache.absolutePath)} && chmod 0644 ${Root.q(cache.absolutePath)}")
             }
             WavUtil.fixHeader(cache)
             // envelope: cached → decode-if-WAV → fall back to the take's raw waveform

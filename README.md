@@ -4,11 +4,13 @@
 [![release](https://img.shields.io/github/v/release/vicquick/op-rec)](https://github.com/vicquick/op-rec/releases/latest)
 
 Record your **Teenage Engineering OP-XY** over USB-C and turn the take into a finished, loud MP3 or
-FLAC. One cable, no DAW. For **Linux** and **rooted Android** phones.
+FLAC. One cable, no DAW.
+
+> **Linux** PCs and **rooted** Android phones only. The Android app does not work without root.
 
 ![Recording, takes and mastering in OP-Rec](docs/images/op-rec.png)
 
-- **Lossless recording:** 32-bit WAV straight from the OP-XY, with a true dBFS meter
+- **Lossless recording:** 32-bit straight from the OP-XY, stored as FLAC, with a true dBFS meter
 - **Mastering in one click:** three presets, or your own loudness, drive and ceiling
 - **Nothing is overwritten:** the original take and every master are kept
 - **Live sound:** hear the OP-XY through your computer while you record
@@ -79,6 +81,28 @@ A quiet recording is fine: mastering raises the level.
 |---|---|
 | Takes and masters | `~/Music/OP-Rec`, one folder per take |
 | Settings | `~/.config/op-rec` |
+
+## Where your takes are
+
+In `OP-Rec` in your home folder, or in the phone's shared storage. You can change this in **set**.
+Each take has its own folder with names you can read:
+
+```
+2026-12-28 night bus/
+  night bus (original).flac
+  night bus (master 1).mp3
+  night bus (master 2).mp3
+  take.json                    name, date, and the settings of every master
+```
+
+- **FLAC** sounds exactly the same as WAV and takes less space. OP-Rec compares the two and only
+  then replaces the WAV. To keep WAV files, turn off **store originals as flac** in **set**.
+  Recordings that use all 32 bits, like those from the OP-XY, need ffmpeg 6 or newer for this;
+  with an older one they stay WAV.
+- **Deleted takes** go to the trash on Linux. On Android they stay under *recently deleted*, below
+  the list of takes, for 30 days.
+- **Takes from before version 0.3** keep working. **Tidy old takes** in **set** gives them the new
+  names too.
 
 ## Devices
 

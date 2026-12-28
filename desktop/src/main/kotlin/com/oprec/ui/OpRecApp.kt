@@ -78,7 +78,7 @@ fun OpRecApp() {
                 } else when (screen) {
                     Screen.Record -> RecordScreen(cap, settings)
                     Screen.Library -> LibraryScreen(settings, pc, waveDb, cap, ac, tc, onOpen = { masterTake = it })
-                    Screen.Settings -> SettingsScreen(settings, setStore, cap)
+                    Screen.Settings -> SettingsScreen(settings, setStore, cap, tc)
                 }
             }
             StatusStrip(cap, pc, onExpandPlayer = { playerExpanded = true })

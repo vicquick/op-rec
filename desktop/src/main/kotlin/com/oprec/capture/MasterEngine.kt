@@ -94,7 +94,14 @@ object MasterEngine {
             .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start().waitFor() == 0
     }.getOrDefault(false)
 
-    fun toFlac(from: File, to: File): Boolean = run(input(from.path) + listOf("-c:a", "flac", "-f", "flac", to.path))
+    /**
+     * [exact32] writes 32-bit FLAC. ffmpeg otherwise stops at 24 bits, but the OP-XY uses all 32.
+     * ffmpeg before 6.0 cannot do it; the caller compares the sound and then keeps the WAV.
+     */
+    fun toFlac(from: File, to: File, exact32: Boolean = false): Boolean {
+        val bits = if (exact32) listOf("-strict", "experimental", "-sample_fmt", "s32", "-bits_per_raw_sample", "32") else emptyList()
+        return run(input(from.path) + listOf("-c:a", "flac") + bits + listOf("-f", "flac", to.path))
+    }
 
     fun toWav(from: File, to: File): Boolean = run(input(from.path) + listOf("-bitexact", "-f", "wav", to.path))
 

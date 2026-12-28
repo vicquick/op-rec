@@ -54,7 +54,7 @@ Recording on Android has no automatic test, because it needs a rooted phone.
 1. Set the version in `app/build.gradle.kts` (also raise `versionCode`), `desktop/build.gradle.kts`
    and both `SettingsScreen.kt`.
 2. Update `CHANGELOG.md` and `docs/RELEASE_NOTES.md`.
-3. Push a tag such as `v0.2.2`. When all tests pass, GitHub builds the files and drafts a release.
+3. Push a tag such as `v0.3.0`. When all tests pass, GitHub builds the files and drafts a release.
 4. Try the files, then publish the draft.
 
 The APK is signed with a key stored in the repository secrets `OPREC_KEYSTORE_B64` and

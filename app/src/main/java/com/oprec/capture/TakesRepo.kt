@@ -17,6 +17,7 @@ data class TakeFile(
     val durSec: Int,
     val mastered: Boolean,
     val dir: String,       // the take's folder
+    val tidy: Boolean = true, // false when it still has the layout from before 0.3
 ) {
     /** The untouched recording. Asks the root shell each time, because it can turn from WAV into FLAC. */
     val rawPath: String get() = TakesRepo.original(dir) ?: "$dir/${TakesRepo.RECORDING}"
@@ -98,7 +99,7 @@ object TakesRepo {
         val ms = info?.optLong("ms")?.takeIf { it > 0 } ?: id.removePrefix("take_").toLongOrNull() ?: 0L
         val sec = if (raw.endsWith(".flac")) WavUtil.flacDurationSec(head) else WavUtil.durationSec(head, size)
         val mastered = sizes.keys.any { MasterEngine.isMaster(it) }
-        return TakeFile(id, name, size, ms, sec, mastered, dir) to "$dir/$raw"
+        return TakeFile(id, name, size, ms, sec, mastered, dir, info != null) to "$dir/$raw"
     }
 
     /**
@@ -111,7 +112,7 @@ object TakesRepo {
         val time = Instant.ofEpochMilli(take.ms).atZone(ZoneId.systemDefault())
         val clean = safeName(name)
         val stem = clean.ifEmpty { "take" }
-        val oldStems = setOf(safeName(take.name).ifEmpty { "take" }, MasterEngine.slug(take.name, take.id))
+        val oldStems = setOf(safeName(take.name).ifEmpty { "take" }, MasterEngine.slug(take.name, take.id), "orig")
 
         val newRaw = "$stem (original).${raw.substringAfterLast('.')}"
         if ("$dir/$newRaw" != raw) check(Root.ok("mv ${q(raw)} ${q("$dir/$newRaw")}")) { "cannot rename $raw" }
@@ -121,15 +122,26 @@ object TakesRepo {
             val to = MasterEngine.masterName(stem, m.version, m.format)
             if (to != m.fileName && Root.ok("mv ${q(m.path)} ${q("$dir/$to")}")) renamed[m.fileName] = to
         }
+        val manifest = Root.read("$dir/manifest.json")
+        val version = MasterEngine.readDefaultVersion(dir)
         TakeInfo.update(dir) { info ->
+            importOld(info, manifest)
+            if (version != null && version > 0) info.put("default", version)
             info.put("id", take.id).put("ms", take.ms).put("name", name.trim())
             info.put("recorded", time.truncatedTo(ChronoUnit.SECONDS).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME))
             info.put("seconds", take.durSec).put("original", newRaw)
             if (device != null) info.put("device", device)
             TakeInfo.masters(info).forEach { m -> renamed[m.optString("file")]?.let { m.put("file", it) } }
         }
-        // the old name file only goes once the new one is really there
-        if (TakeInfo.read(dir)?.has("name") == true) Root.sh("rm -f ${q("$dir/name.txt")}")
+        // the old files only go once the new one is really there
+        if (TakeInfo.read(dir)?.has("name") == true) {
+            Root.sh("rm -f ${q("$dir/name.txt")} ${q("$dir/manifest.json")} ${q("$dir/master_default.txt")}")
+        }
+        // the uncompressed file of the newest master
+        MasterEngine.listMasters(dir).lastOrNull()?.version?.let { newest ->
+            val to = MasterEngine.workFile(dir, newest)
+            Root.sh("[ -f ${q("$dir/04_master.wav")} ] && [ ! -e ${q(to)} ] && mkdir -p ${q("$dir/work")} && mv ${q("$dir/04_master.wav")} ${q(to)}")
+        }
 
         val title = time.format(DateTimeFormatter.ofPattern("yyyy-MM-dd")) + " " +
             clean.ifEmpty { "take " + time.format(DateTimeFormatter.ofPattern("HH.mm")) }
@@ -146,6 +158,25 @@ object TakesRepo {
         return load(place)?.first ?: take
     }
 
+    /** What the files of a take from before 0.3 say about its last master, in today's form. */
+    private fun importOld(info: JSONObject, manifest: String?) {
+        val old = manifest?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return
+        if (TakeInfo.masters(info).isNotEmpty() || !old.has("version")) return
+        val m = JSONObject().put("file", old.optString("master")).put("version", old.optInt("version")).put("format", old.optString("format"))
+            .put("lufs", old.optDouble("target", -9.0)).put("drive", old.optDouble("drive", 0.0))
+            .put("ceiling", old.optDouble("ceiling", -1.0)).put("clean", old.optBoolean("clean"))
+        TakeInfo.setMasters(info, listOf(m))
+    }
+
+    /** Takes that still have the layout from before 0.3. */
+    fun old(takes: List<TakeFile>): List<TakeFile> = takes.filter { !it.tidy }
+
+    /** Brings one old take to the current layout. Its sound, masters, name and date stay the same. */
+    fun tidy(take: TakeFile, flac: Boolean): TakeFile {
+        val t = rename(take, take.name)
+        return if (flac) compress(t) else t
+    }
+
     /**
      * Turns the original from WAV into FLAC, about half the size. The WAV is only removed when the
      * FLAC decodes to exactly the same samples; a true 32-bit recording does not and stays a WAV.
@@ -157,9 +188,10 @@ object TakesRepo {
         val tmp = "$dir/original.flac.part"
         val flac = wav.removeSuffix(".wav") + ".flac"
         try {
-            if (!MasterEngine.toFlac(wav, tmp)) return take
+            // 24 bits when that holds everything, because more players open it; otherwise all 32
             val want = MasterEngine.audioHash(wav) ?: return take
-            if (MasterEngine.audioHash(tmp) != want) return take
+            val same = listOf(false, true).any { MasterEngine.toFlac(wav, tmp, exact32 = it) && MasterEngine.audioHash(tmp) == want }
+            if (!same) return take
             if (!Root.ok("mv ${q(tmp)} ${q(flac)}")) return take
             TakeInfo.update(dir) { it.put("original", flac.substringAfterLast('/')) }
             Root.sh("rm -f ${q(wav)}")

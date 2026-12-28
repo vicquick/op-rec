@@ -39,6 +39,7 @@ import com.oprec.ui.CompactField
 import androidx.compose.material3.TextButton
 import com.oprec.ui.AppSettings
 import com.oprec.ui.CaptureController
+import com.oprec.ui.TakesController
 import com.oprec.ui.DEPTHS
 import com.oprec.ui.DeviceSet
 import com.oprec.ui.EditDialog
@@ -57,7 +58,7 @@ private val GAIN_STEPS = listOf(0f, 6f, 12f, 18f, 24f, 30f)
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun SettingsScreen(settings: AppSettings, setStore: SetStore, cap: CaptureController, modifier: Modifier = Modifier) {
+fun SettingsScreen(settings: AppSettings, setStore: SetStore, cap: CaptureController, tc: TakesController, modifier: Modifier = Modifier) {
     var dialog by remember { mutableStateOf<String?>(null) }
     var editSet by remember { mutableStateOf<DeviceSet?>(null) }
     var editName by remember { mutableStateOf<DeviceSet?>(null) }
@@ -128,9 +129,10 @@ fun SettingsScreen(settings: AppSettings, setStore: SetStore, cap: CaptureContro
 
             Section("storage")
             PickRow("path", settings.path) { dialog = "path" }
+            PickRow("tidy old takes", tc.tidying ?: tc.tidyResult ?: "rename + flac") { dialog = "tidy" }
 
             MicroLabel(
-                "OP-Rec 0.2.2 · tinycap + ffmpeg",
+                "OP-Rec 0.3.0 · tinycap + ffmpeg",
                 color = Tok.inkLow, tracking = 0.14f, align = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 26.dp),
             )
@@ -172,6 +174,7 @@ fun SettingsScreen(settings: AppSettings, setStore: SetStore, cap: CaptureContro
         "bits" -> PickDialog("bit depth", DEPTHS, { "S$it" }, settings.bits, { settings.bits = it; settings.persist(); dialog = null }, { dialog = null })
         "lufs" -> PickDialog("target loudness", LUFS_STEPS, { "%.1f LUFS".format(it) }, settings.targetLufs, { settings.targetLufs = it; settings.persist(); dialog = null }, { dialog = null })
         "fmt" -> PickDialog("format", listOf("mp3", "flac"), { it.uppercase() }, settings.format, { settings.format = it; settings.persist(); dialog = null }, { dialog = null })
+        "tidy" -> TidyDialog(settings.flac, { dialog = null; tc.tidyAll() }, { dialog = null })
         "path" -> NameDialog("storage path", settings.path, onConfirm = { settings.path = it; settings.persist(); dialog = null }, onDismiss = { dialog = null })
     }
 }
@@ -356,6 +359,25 @@ private fun NewSetDialog(
         confirmButton = {
             TextButton(onClick = { if (name.isNotBlank()) onCreate(name.trim(), match.trim()) }) { Text("create") }
         },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("cancel") } },
+        containerColor = Tok.bg1,
+    )
+}
+
+@Composable
+private fun TidyDialog(flac: Boolean, onStart: () -> Unit, onDismiss: () -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("tidy old takes", fontFamily = Grotesk) },
+        text = {
+            Text(
+                "Takes from before version 0.3 get folders and files with their real names. " +
+                    (if (flac) "Originals become FLAC, which sounds exactly the same and is smaller. " else "") +
+                    "Your masters stay. OP-Rec versions before 0.3 cannot open tidied takes.",
+                color = Tok.inkMid, fontFamily = Grotesk, fontSize = 14.sp,
+            )
+        },
+        confirmButton = { TextButton(onClick = onStart) { Text("tidy", color = Tok.accent) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("cancel") } },
         containerColor = Tok.bg1,
     )

@@ -4,6 +4,16 @@ Versioning: `versionName` is user-facing (semver-ish), `versionCode` is the
 monotonic Android build number. One capture path (root ALSA via tinycap),
 on-device mastering via ffmpeg.
 
+## 0.3.0 — readable files, FLAC originals and a trash  (versionCode 5)
+
+- Each take is a folder with its date and name, and its files carry the name too.
+- `take.json` keeps the name, the date and the settings of every master.
+- Originals are stored as FLAC once the sound is confirmed to be identical, also for recordings
+  that use all 32 bits (needs ffmpeg 6). It can be turned off in the settings.
+- Deleted takes go to the trash on Linux, and to "recently deleted" for 30 days on Android.
+- "Tidy old takes" in the settings moves older takes to the new layout.
+- Android: names with apostrophes and other special characters work.
+
 ## 0.2.2 — live input switching on Linux  (versionCode 4)
 
 - Plugging in the OP-XY while the app is open now switches the meters to it. Before, the name

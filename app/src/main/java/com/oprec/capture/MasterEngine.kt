@@ -88,7 +88,12 @@ object MasterEngine {
     // -ignore_length reads WAV files whose header was never finished; only WAV knows it
     private fun input(path: String) = (if (path.endsWith(".wav")) "-ignore_length 1 " else "") + "-i ${q(path)}"
 
-    fun toFlac(from: String, to: String): Boolean = ff("-y ${input(from)} -c:a flac -f flac ${q(to)}")
+    /**
+     * [exact32] writes 32-bit FLAC. ffmpeg otherwise stops at 24 bits, but the OP-XY uses all 32.
+     * ffmpeg before 6.0 cannot do it; the caller compares the sound and then keeps the WAV.
+     */
+    fun toFlac(from: String, to: String, exact32: Boolean = false): Boolean =
+        ff("-y ${input(from)} -c:a flac ${if (exact32) "-strict experimental -sample_fmt s32 -bits_per_raw_sample 32 " else ""}-f flac ${q(to)}")
 
     fun toWav(from: String, to: String): Boolean = ff("-y ${input(from)} -bitexact -f wav ${q(to)}")
 

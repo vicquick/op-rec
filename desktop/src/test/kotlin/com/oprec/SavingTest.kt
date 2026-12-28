@@ -78,13 +78,18 @@ class SavingTest {
     }
 
     @Test
-    fun `the wav stays when flac would lose anything`() {
-        record(mask = -1) // all 32 bits in use
+    fun `recordings that use all 32 bits lose nothing either`() {
+        record(mask = -1) // like the OP-XY
         val t = TakesRepo.rename(only(), "night bus")
         val bytes = File(t.rawPath).readBytes()
+        val want = MasterEngine.audioHash(File(t.rawPath))
         val after = TakesRepo.compress(t)
-        assertEquals(listOf("night bus (original).wav", "take.json"), files(after.dir))
-        assertContentEquals(bytes, File(after.rawPath).readBytes())
+        if (after.rawPath.endsWith(".wav")) { // ffmpeg before 6.0
+            assertContentEquals(bytes, File(after.rawPath).readBytes())
+        } else {
+            assertEquals(listOf("night bus (original).flac", "take.json"), files(after.dir))
+        }
+        assertEquals(want, MasterEngine.audioHash(File(after.rawPath)))
     }
 
     @Test
@@ -114,14 +119,27 @@ class SavingTest {
         File(dir, "name.txt").writeText("Night Bus")
         File(dir, "night-bus_master1.mp3").writeText("x")
         File(dir, "master_default.txt").writeText("1")
+        File(dir, "05_master.mp3").writeText("first")
+        File(dir, "04_master.wav").writeText("work")
+        File(dir, "cover.jpg").writeText("mine")
+        File(dir, "manifest.json").writeText("""{"master":"night-bus_master1.mp3","version":1,"target":-9.0,"drive":3.0,"ceiling":-1.0,"format":"mp3","clean":false,"in":null}""")
         val old = only()
+        assertEquals(listOf(old), TakesRepo.old(TakesRepo.list(root.path)))
         assertEquals("Night Bus", old.name)
         assertEquals(1, MasterEngine.defaultMaster(old.dir)!!.version)
 
-        val t = TakesRepo.rename(old, "Night Bus")
+        val t = TakesRepo.tidy(old, flac = true)
         assertEquals(old.id, t.id)
         assertEquals(1, MasterEngine.defaultMaster(t.dir)!!.version)
-        assertTrue("Night Bus (master 1).mp3" in files(t.dir) && "name.txt" !in files(t.dir))
+        assertEquals(
+            listOf("Night Bus (master 0).mp3", "Night Bus (master 1).mp3", "Night Bus (original).flac", "cover.jpg", "take.json", "work"),
+            files(t.dir),
+        )
+        assertEquals("work", File(MasterEngine.workFile(t.dir, 1)).readText())
+        val m = TakeInfo.masters(TakeInfo.read(File(t.dir))!!).single()
+        assertEquals("Night Bus (master 1).mp3", m.getString("file"))
+        assertEquals(3.0, m.getDouble("drive"))
+        assertEquals(emptyList(), TakesRepo.old(TakesRepo.list(root.path)))
     }
 
     @Test

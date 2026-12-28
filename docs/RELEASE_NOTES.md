@@ -1,14 +1,10 @@
-**Linux**
+**Your files are now easy to find, smaller and safer.** On Linux and rooted Android.
 
-- Plugging in the OP-XY while OP-Rec is open now switches to it. Before, the bars stayed on the old input.
-- The SP-404 MK2, Simple Touch 2 and devices you add yourself are now selected automatically too.
-- Unplugging during a recording keeps the take.
-- Steadier live sound, without clicks.
-- Much less CPU use: about 3% of one core instead of over 100% in our test.
-- Clearer waveforms.
-- New one-line installer, and the `.deb` now installs everything it needs.
-
-**Android** has no changes in this version.
+- Every take is a folder with its date and name, and the files inside carry the name too.
+- Originals are stored as FLAC. That sounds exactly the same as WAV and is smaller. OP-Rec checks this for every take before it replaces the WAV, and you can turn it off in the settings.
+- The settings of every master are saved with the take.
+- Deleted takes go to the trash on Linux. On Android they stay under "recently deleted" for 30 days.
+- Takes from older versions keep working. "Tidy old takes" in the settings gives them the new names. After that, OP-Rec versions before 0.3 cannot open them.
 
 ## Which file?
 
