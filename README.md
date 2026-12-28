@@ -53,7 +53,10 @@ gradle :desktop:createDistributable    # Linux app folder
 gradle :app:assembleDebug              # Android APK
 ```
 
-More in [docs/BUILD.md](docs/BUILD.md). Third-party parts are listed in
-[THIRD_PARTY.md](THIRD_PARTY.md).
+More in [docs/BUILD.md](docs/BUILD.md).
+
+## Licence
+
+[MIT](LICENSE). Third-party parts keep their own licences, see [THIRD_PARTY.md](THIRD_PARTY.md).
 
 OP-Rec is not affiliated with or endorsed by Teenage Engineering.
