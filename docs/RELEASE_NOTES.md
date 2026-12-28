@@ -1,4 +1,4 @@
-First public release, for Android and Linux.
+Fixes the Linux version: plugging in the OP-XY while OP-Rec is open now switches the meters to it. Before, the name changed but the bars stayed on the old input. Android is unchanged.
 
 - **Android:** `.apk`, for a **rooted** phone with Android 12 or newer (arm64). Mastering needs ffmpeg, see the README.
 - **Debian, Ubuntu:** `.deb`
@@ -6,4 +6,4 @@ First public release, for Android and Linux.
 
 The Linux version needs `arecord` (alsa-utils) and `ffmpeg`. Java is included.
 
-If you have an earlier APK, uninstall it first: this release is signed with a new key.
+If you have an APK from before v0.2.1-r1, uninstall it first: the signing key changed.

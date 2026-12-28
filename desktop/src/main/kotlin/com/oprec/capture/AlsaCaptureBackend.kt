@@ -83,6 +83,10 @@ class AlsaCaptureBackend {
         return n.ifBlank { "usb audio" }
     }
 
+    /** The card and device being captured right now, null when idle. */
+    @Volatile var source: Pair<Int, Int>? = null
+        private set
+
     fun startMonitor(card: Int, dev: Int, rate: Int) = launch(card, dev, null, Mode.MONITOR, rate)
 
     fun startRecord(card: Int, dev: Int, wavPath: String, rate: Int) = launch(card, dev, wavPath, Mode.RECORD, rate)
@@ -100,6 +104,7 @@ class AlsaCaptureBackend {
     private fun launch(card: Int, dev: Int, wavPath: String?, m: Mode, rate: Int) {
         stop()
         mode = m
+        source = card to dev
         currentRate = rate
         if (wavPath != null) {
             File(wavPath).parentFile?.mkdirs()
@@ -126,12 +131,14 @@ class AlsaCaptureBackend {
                         val (l, r) = peak(buf, n)
                         onLevel?.invoke(l, r)
                     }
-                    if (monitorOn) sink.write(buf, n)
+                    // file first: the sink applies its listening gain in place
                     recFile?.let { f -> runCatching { f.write(buf, 0, n) } }
+                    if (monitorOn) sink.write(buf, n)
                 }
             } catch (_: Exception) {
             }
-            mode = Mode.IDLE
+            // a newer capture may already have replaced this one
+            if (proc === p) { mode = Mode.IDLE; source = null; onLevel?.invoke(0f, 0f) }
         }.also { it.isDaemon = true }.start()
     }
 
@@ -165,10 +172,12 @@ class AlsaCaptureBackend {
     }
 
     fun stop() {
-        val wasRecording = mode == Mode.RECORD
+        val wasRecording = recPath != null
         try { proc?.destroy() } catch (_: Exception) {}
         proc = null
         mode = Mode.IDLE
+        source = null
+        onLevel?.invoke(0f, 0f)
         val f = recFile
         val path = recPath
         recFile = null; recPath = null

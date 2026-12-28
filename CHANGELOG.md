@@ -4,6 +4,16 @@ Versioning: `versionName` is user-facing (semver-ish), `versionCode` is the
 monotonic Android build number. One capture path (root ALSA via tinycap),
 on-device mastering via ffmpeg.
 
+## 0.2.2 — live input switching on Linux  (versionCode 4)
+
+- Plugging in the OP-XY while the app is open now switches the meters to it. Before, the name
+  changed but the meters stayed on the old input.
+- Choosing another input with the device chip switches the meters too.
+- The meters drop to zero when an input disappears, instead of freezing.
+- Unplugging during a recording ends the take and keeps it as a valid file.
+- The listening gain of a device set no longer ends up in the recording.
+- Android: no changes besides the version number.
+
 ## 0.2.1 — USB-audio devices & set UX  (versionCode 3)
 The Synthux Simple Touch 2 (Daisy) gained USB-audio-capture firmware (built
 separately in `daisy-uac2`), so this release is the app-side support + polish

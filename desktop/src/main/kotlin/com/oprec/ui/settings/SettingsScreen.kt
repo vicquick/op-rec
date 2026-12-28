@@ -129,7 +129,7 @@ fun SettingsScreen(settings: AppSettings, setStore: SetStore, cap: CaptureContro
             PickRow("path", settings.path) { dialog = "path" }
 
             MicroLabel(
-                "OP-Rec 0.2.1 · arecord + ffmpeg",
+                "OP-Rec 0.2.2 · arecord + ffmpeg",
                 color = Tok.inkLow, tracking = 0.14f, align = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 26.dp),
             )

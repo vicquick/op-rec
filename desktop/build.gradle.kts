@@ -24,7 +24,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Deb, TargetFormat.AppImage)
             packageName = "op-rec"
-            packageVersion = "0.2.1"
+            packageVersion = "0.2.2"
             description = "OP-Rec — USB-audio recorder + club mastering for the OP-XY"
             // jlink's automatic module detection misses java.sql (sqlite-jdbc loads its
             // driver via Class.forName, which jdeps' static analysis doesn't see) — the

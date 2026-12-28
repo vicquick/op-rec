@@ -70,7 +70,9 @@ class CaptureController(
                 engine.external = d != null
                 activeSet = d?.let { setStore.matching(it.rawName) }
                 backend.setMonitorGain(activeSet?.gainDb ?: 0f)
-                if (recording && d == null) stopRecord()
+                // arecord ends by itself when its device is unplugged
+                val died = elapsedSec > 1f && backend.mode == AlsaCaptureBackend.Mode.IDLE
+                if (recording && (d == null || died)) stopRecord()
                 withContext(Dispatchers.IO) { reconcileMonitor() }
                 delay(1500)
             }
@@ -81,7 +83,9 @@ class CaptureController(
         val d = device
         if (recording) return
         if (d != null) {
-            if (backend.mode == AlsaCaptureBackend.Mode.IDLE) runCatching { backend.startMonitor(d.card, d.dev, settings.rate) }
+            // also restart when another device was chosen or plugged in, or the meters keep
+            // showing the old input under the new name
+            if (backend.mode == AlsaCaptureBackend.Mode.IDLE || backend.source != d.card to d.dev) runCatching { backend.startMonitor(d.card, d.dev, settings.rate) }
         } else {
             runCatching { backend.stop() }
         }
